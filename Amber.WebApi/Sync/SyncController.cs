@@ -28,23 +28,12 @@ public class SyncController(IQueryMediator queryMediator, ICommandMediator comma
     [ProducesErrorResponseType(typeof(ProblemDetails))]
     public async Task<IActionResult> PushAsync(CancellationToken cancellationToken)
     {
-        using var memoryStream = new MemoryStream();
-        await Request.Body.CopyToAsync(memoryStream, cancellationToken);
-        var batch = ChangeBatch.Parser.ParseFrom(memoryStream.ToArray());
+        // Kept as one expression so neither the raw body nor the parsed batch is held in a
+        // local across the command's await; only the DTOs stay alive while it runs.
+        var cells = ToCellChangeDtos(await ReadChangeBatchAsync(cancellationToken));
 
         var userId = this.GetSignedInUserId();
         var username = this.GetSignedInUserUsername();
-
-        var cells = batch
-            .Cells.Select(cell => new CellChangeDto(
-                cell.Tbl,
-                cell.RowId,
-                cell.Col,
-                cell.HasValue ? cell.Value.ToByteArray() : null,
-                cell.Hlc,
-                cell.DeviceId
-            ))
-            .ToList();
 
         await commandMediator.SendAsync(
             new PushChangesCommand(cells, userId, username),
@@ -99,4 +88,26 @@ public class SyncController(IQueryMediator queryMediator, ICommandMediator comma
 
         return File(response.ToByteArray(), "application/x-protobuf");
     }
+
+    private async Task<ChangeBatch> ReadChangeBatchAsync(CancellationToken cancellationToken)
+    {
+        // Request.Body can't be read synchronously, so buffer it first, then parse from the
+        // stream's own buffer rather than a ToArray() copy.
+        using var memoryStream = new MemoryStream();
+        await Request.Body.CopyToAsync(memoryStream, cancellationToken);
+
+        return ChangeBatch.Parser.ParseFrom(memoryStream.GetBuffer(), 0, (int)memoryStream.Length);
+    }
+
+    private static List<CellChangeDto> ToCellChangeDtos(ChangeBatch batch) =>
+        [
+            .. batch.Cells.Select(cell => new CellChangeDto(
+                cell.Tbl,
+                cell.RowId,
+                cell.Col,
+                cell.HasValue ? cell.Value.ToByteArray() : null,
+                cell.Hlc,
+                cell.DeviceId
+            )),
+        ];
 }
