@@ -3,8 +3,6 @@ using Amber.Application.Sync.Dto;
 using Amber.Domain.Sync.Configurations;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.Repositories;
-using Amber.Domain.Users.ValueObjects;
-using AsyncKeyedLock;
 
 namespace Amber.Application.Tests.Sync.Commands;
 
@@ -15,7 +13,6 @@ public class PushChangesCommandHandlerTests
     private ISyncCellRepository _syncCellRepository = null!;
 
     private static readonly Guid UserId = Guid.NewGuid();
-    private static readonly Username Username = new("test-user");
 
     [TestMethod]
     public async Task HandleAsync_RepositoryAcceptsBatch_CompletesSuccessfully()
@@ -36,7 +33,7 @@ public class PushChangesCommandHandlerTests
             "000000000000001-00000001-device1",
             "device1"
         );
-        var command = new PushChangesCommand([dto], UserId, Username);
+        var command = new PushChangesCommand([dto], UserId);
 
         // Act & Assert
 
@@ -75,7 +72,7 @@ public class PushChangesCommandHandlerTests
             "000000000000001-00000001-device1",
             "device1"
         );
-        var command = new PushChangesCommand([dto], UserId, Username);
+        var command = new PushChangesCommand([dto], UserId);
 
         // Act & Assert
 
@@ -95,7 +92,7 @@ public class PushChangesCommandHandlerTests
             .Returns(true);
         _handler = CreateHandler(maxStoragePerUserInBytes: 100);
 
-        var command = new PushChangesCommand([], UserId, Username);
+        var command = new PushChangesCommand([], UserId);
 
         // Act
 
@@ -111,7 +108,6 @@ public class PushChangesCommandHandlerTests
     private PushChangesCommandHandler CreateHandler(long maxStoragePerUserInBytes) =>
         new(
             _syncCellRepository,
-            new SyncConfiguration { MaxStoragePerUserInBytes = maxStoragePerUserInBytes },
-            new AsyncKeyedLocker<Username>()
+            new SyncConfiguration { MaxStoragePerUserInBytes = maxStoragePerUserInBytes }
         );
 }

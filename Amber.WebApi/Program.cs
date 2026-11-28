@@ -1,6 +1,7 @@
 using System.Text;
 using System.Threading.RateLimiting;
 using Amber.Application.Services;
+using Amber.Application.Sync.BackgroundJobs;
 using Amber.Application.Sync.Commands;
 using Amber.Application.Users.BackgroundJobs;
 using Amber.Application.Users.Queries.GetUserByUsername;
@@ -32,8 +33,18 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using MinDataRate = Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = Constants.Limits.MaxRequestBodyBytes;
+    options.Limits.MinRequestBodyDataRate = new MinDataRate(
+        Constants.Limits.MinRequestBodyBytesPerSecond,
+        Constants.Limits.MinRequestBodyDataRateGracePeriod
+    );
+});
 
 // Add services to the container.
 
@@ -135,7 +146,7 @@ else
     builder
         .Services.AddOpenTelemetry()
         .WithTracing(c => c.UseGrafana())
-        .WithMetrics(c => c.UseGrafana());
+        .WithMetrics(c => c.UseGrafana().AddMeter(SyncStorageMetricsJob.MeterName));
 
     builder.Logging.AddOpenTelemetry(o => o.UseGrafana());
 }
@@ -184,12 +195,13 @@ builder.Services.AddScoped<JwtAuthEvents>();
 builder.Services.AddScoped<JwtTokenService>();
 builder.Services.AddSingleton<AsyncKeyedLocker<Username>>();
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<InactiveUserCleanupJob>();
+builder.Services.AddHostedService<SyncStorageMetricsJob>();
 
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidOperationException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<UnauthorizedException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InsufficientStorageException>>();
-builder.Services.AddExceptionHandler<DefaultExceptionHandler<InternalErrorException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<BadHttpRequestException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidProtocolBufferException>>();
 

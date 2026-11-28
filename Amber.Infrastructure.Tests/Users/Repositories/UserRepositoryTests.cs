@@ -264,6 +264,8 @@ public class UserRepositoryTests : RepositoryTestBase
         actual.Should().Contain(inactiveUserWithNoSyncCells.Id);
     }
 
+    private static long _nextServerSeq;
+
     private static SyncCell CreateSyncCell(User user, DateTime? writtenAt = null) =>
         new(
             new SyncCellId(user.Id, "notes", Guid.NewGuid().ToString(), "title"),
@@ -272,7 +274,8 @@ public class UserRepositoryTests : RepositoryTestBase
             "device1"
         )
         {
-            ServerSeq = 1,
+            // Unique per user, as the (UserId, ServerSeq) index requires.
+            ServerSeq = Interlocked.Increment(ref _nextServerSeq),
             WrittenAt = writtenAt ?? DateTime.UtcNow,
         };
 }

@@ -10,6 +10,7 @@ public class AmberContext(DbContextOptions<AmberContext> options) : DbContext(op
 {
     public DbSet<User> Users { get; set; }
     public DbSet<SyncCell> SyncCells { get; set; }
+    public DbSet<UserSyncState> UserSyncStates { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

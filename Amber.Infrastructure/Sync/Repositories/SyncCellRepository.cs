@@ -18,6 +18,11 @@ public class SyncCellRepository(AmberContext amberContext)
         CancellationToken cancellationToken = default
     )
     {
+        await using var transaction = await AmberContext.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+        var state = await LockUserSyncStateAsync(userId, cancellationToken);
+
         // Keep only the last-writing cell per (table, row, column) within the batch itself,
         // so a batch that touches the same cell more than once doesn't race against itself.
         var dedupedCells = cells
@@ -112,22 +117,14 @@ public class SyncCellRepository(AmberContext amberContext)
 
         // Checked before writing so a rejected push never sends its payloads to the database.
         // A push that doesn't grow storage is always let through, even for a user over the limit.
-        if (
-            storageDelta > 0
-            && await CalculateUserUsedStorageInBytesAsync(userId, cancellationToken) + storageDelta
-                > maxStoragePerUserInBytes
-        )
+        if (storageDelta > 0 && state.UsedStorageInBytes + storageDelta > maxStoragePerUserInBytes)
         {
             return false;
         }
 
-        var serverSeq = await AmberContext
-            .SyncCells.Where(c => c.UserId == userId)
-            .Select(c => (long?)c.ServerSeq)
-            .MaxAsync(cancellationToken)
-            ?? 0;
+        var serverSeq = state.LastServerSeq;
         var writtenAt = DateTime.UtcNow;
-        var trackedCells = new List<SyncCell>();
+        var trackedEntities = new List<object>();
 
         foreach (var (cell, isNew) in writes)
         {
@@ -144,7 +141,7 @@ public class SyncCellRepository(AmberContext amberContext)
                 AmberContext.SyncCells.Update(cell);
             }
 
-            trackedCells.Add(cell);
+            trackedEntities.Add(cell);
         }
 
         foreach (var stale in staleCells)
@@ -156,19 +153,60 @@ public class SyncCellRepository(AmberContext amberContext)
                 string.Empty
             );
             AmberContext.SyncCells.Remove(stub);
-            trackedCells.Add(stub);
+            trackedEntities.Add(stub);
         }
 
-        // One SaveChanges, so the upserts and deletes commit atomically.
+        // Absolute values are safe because the row is locked. Tracking the row, rather than a
+        // separate ExecuteUpdate, sends its UPDATE in the same batch as the cell writes.
+        state.ApplyPush(serverSeq, storageDelta);
+        AmberContext.UserSyncStates.Update(state);
+        trackedEntities.Add(state);
+
         await AmberContext.SaveChangesAsync(cancellationToken);
 
+        // The cells and the counters commit together, or not at all.
+        await transaction.CommitAsync(cancellationToken);
+
         // Detached so a later push on the same context can attach its own instances for these keys.
-        foreach (var cell in trackedCells)
+        foreach (var entity in trackedEntities)
         {
-            AmberContext.Entry(cell).State = EntityState.Detached;
+            AmberContext.Entry(entity).State = EntityState.Detached;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Takes the user's sync-state row lock for the rest of the transaction, creating the row
+    /// on the user's first push, and returns its current values.
+    /// </summary>
+    /// <remarks>
+    /// An upsert with a no-op DO UPDATE rather than SELECT ... FOR UPDATE, which SQLite (used by
+    /// the tests) doesn't support. Postgres holds the row lock until commit, so a concurrent push
+    /// for the same user waits here, then reads the stored cells only after this one has committed.
+    /// </remarks>
+    private async Task<UserSyncState> LockUserSyncStateAsync(
+        Guid userId,
+        CancellationToken cancellationToken
+    )
+    {
+        // One round trip: creates the row if missing, locks it via the no-op DO UPDATE, and
+        // returns its latest committed values. Not composed further (e.g. SingleAsync), since
+        // EF can't wrap an INSERT in a subquery.
+        var states = await AmberContext
+            .UserSyncStates.FromSql(
+                $"""
+                INSERT INTO user_sync_states ("UserId", "LastServerSeq", "UsedStorageInBytes")
+                VALUES ({userId}, 0, 0)
+                ON CONFLICT ("UserId") DO UPDATE
+                SET "LastServerSeq" = user_sync_states."LastServerSeq"
+                RETURNING "UserId", "LastServerSeq", "UsedStorageInBytes"
+                """
+            )
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return states.Single();
     }
 
     private record StoredCell(string Table, string RowId, string Column, Hlc Hlc, long SizeInBytes);
@@ -193,7 +231,18 @@ public class SyncCellRepository(AmberContext amberContext)
     )
     {
         return await AmberContext
-            .SyncCells.Where(c => c.UserId == userId)
-            .SumAsync(c => c.SizeInBytes, cancellationToken);
+            .UserSyncStates.Where(s => s.UserId == userId)
+            .Select(s => s.UsedStorageInBytes)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<long> CalculateTotalUsedStorageInBytesAsync(
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await AmberContext.UserSyncStates.SumAsync(
+            s => s.UsedStorageInBytes,
+            cancellationToken
+        );
     }
 }

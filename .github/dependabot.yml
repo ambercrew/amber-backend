@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      # One PR per framework release instead of one per package.
+      microsoft:
+        patterns: ["Microsoft.*", "System.*"]
+      opentelemetry:
+        patterns: ["OpenTelemetry*", "Grafana.OpenTelemetry"]
+      litebus:
+        patterns: ["LiteBus.*"]
+      test:
+        patterns: ["MSTest*", "NSubstitute", "AwesomeAssertions", "coverlet.*", "NetArchTest.Rules"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"

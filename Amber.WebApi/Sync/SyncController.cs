@@ -33,12 +33,8 @@ public class SyncController(IQueryMediator queryMediator, ICommandMediator comma
         var cells = ToCellChangeDtos(await ReadChangeBatchAsync(cancellationToken));
 
         var userId = this.GetSignedInUserId();
-        var username = this.GetSignedInUserUsername();
 
-        await commandMediator.SendAsync(
-            new PushChangesCommand(cells, userId, username),
-            cancellationToken
-        );
+        await commandMediator.SendAsync(new PushChangesCommand(cells, userId), cancellationToken);
 
         return Ok();
     }

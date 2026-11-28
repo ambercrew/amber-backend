@@ -48,7 +48,9 @@ public class SyncCellTypeConfiguration : IEntityTypeConfiguration<SyncCell>
             .HasForeignKey(c => c.UserId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasIndex(c => new { c.UserId, c.ServerSeq });
+        // Unique so a sequence number handed out twice fails the push instead of letting a
+        // pulling device skip past one of the cells.
+        builder.HasIndex(c => new { c.UserId, c.ServerSeq }).IsUnique();
         builder.HasIndex(c => new { c.UserId, c.WrittenAt });
     }
 }

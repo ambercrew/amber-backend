@@ -11,7 +11,8 @@ public interface ISyncCellRepository : IUnitOfWorkRepository
     /// its HLC is after the existing cell's HLC. Winning cells are assigned a new
     /// <see cref="SyncCell.ServerSeq"/>. If the batch grows the user's used storage above
     /// <paramref name="maxStoragePerUserInBytes"/>, nothing is persisted; a batch that doesn't
-    /// grow it is always applied.
+    /// grow it is always applied. Concurrent calls for the same user, from any API instance,
+    /// run one at a time.
     /// </summary>
     /// <returns>true if the batch was applied; false if it was rejected for exceeding the storage limit.</returns>
     Task<bool> TryUpsertCellsAsync(
@@ -32,4 +33,9 @@ public interface ISyncCellRepository : IUnitOfWorkRepository
         Guid userId,
         CancellationToken cancellationToken = default
     );
+
+    /// <summary>
+    /// Total size of every user's stored cells, for the storage metric.
+    /// </summary>
+    Task<long> CalculateTotalUsedStorageInBytesAsync(CancellationToken cancellationToken = default);
 }

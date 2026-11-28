@@ -23,7 +23,6 @@ internal sealed class DefaultExceptionHandler<T>(ILogger<T> logger) : IException
         var statusCode = exception switch
         {
             UnauthorizedException => StatusCodes.Status401Unauthorized,
-            InternalErrorException => StatusCodes.Status500InternalServerError,
             InsufficientStorageException => StatusCodes.Status507InsufficientStorage,
             // Kestrel's own request errors, e.g. 413 when a body exceeds its size limit.
             BadHttpRequestException badRequest => badRequest.StatusCode,

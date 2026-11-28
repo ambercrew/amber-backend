@@ -28,4 +28,22 @@ public static class Constants
         /// </summary>
         public const long MaxPushRequestBytes = 64 * 1024 * 1024;
     }
+
+    public static class Limits
+    {
+        /// <summary>
+        /// Body size limit for every endpoint but push, which sets its own.
+        /// </summary>
+        public const long MaxRequestBodyBytes = 1024 * 1024;
+
+        /// <summary>
+        /// A body arriving slower than this (after the grace period) is aborted, so slow clients
+        /// can't hold a connection and a half-read push open indefinitely.
+        /// </summary>
+        public const double MinRequestBodyBytesPerSecond = 10 * 1024;
+
+        public static readonly TimeSpan MinRequestBodyDataRateGracePeriod = TimeSpan.FromSeconds(
+            10
+        );
+    }
 }

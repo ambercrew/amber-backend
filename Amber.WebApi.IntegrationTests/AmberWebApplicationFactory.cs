@@ -1,4 +1,5 @@
 using Amber.Application.Services;
+using Amber.Application.Sync.BackgroundJobs;
 using Amber.Application.Users.Services;
 using Amber.Infrastructure.Database;
 using Amber.WebApi.IntegrationTests.Services;
@@ -10,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace Amber.WebApi.IntegrationTests;
 
@@ -28,6 +30,15 @@ internal class AmberWebApplicationFactory : WebApplicationFactory<Program>, IDis
             services.RemoveAll<IDbContextOptionsConfiguration<AmberContext>>();
             services.RemoveAll<IRandomGenerator>();
             services.RemoveAll<IEmailService>();
+
+            // Its background query would share the single SQLite connection with requests, which
+            // Microsoft.Data.Sqlite doesn't allow.
+            services.Remove(
+                services.Single(d =>
+                    d.ServiceType == typeof(IHostedService)
+                    && d.ImplementationType == typeof(SyncStorageMetricsJob)
+                )
+            );
 
             services.AddSingleton<IEmailService>(Substitute.For<IEmailService>());
             services.AddSingleton<IRandomGenerator, TestRandomGenerator>();

@@ -69,7 +69,6 @@ public class SyncControllerTests
             .SendAsync(
                 Arg.Is<PushChangesCommand>(command =>
                     command.UserId == UserId
-                    && command.Username == Username
                     && command.Cells.Count == 1
                     && command.Cells[0].Table == "notes"
                     && command.Cells[0].RowId == "row-1"

@@ -3,6 +3,7 @@ using Amber.Domain.Sync.ValueObjects;
 using Amber.Infrastructure.Sync.Repositories;
 using Amber.TestUtils;
 using Amber.TestUtils.Users;
+using Microsoft.EntityFrameworkCore;
 
 namespace Amber.Infrastructure.Tests.Sync.Repositories;
 
@@ -208,6 +209,37 @@ public class SyncCellRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
+    public async Task CalculateTotalUsedStorageInBytesAsync_CellsOfMultipleUsers_ReturnsSumAcrossUsers()
+    {
+        // Arrange
+
+        var otherUser = UserTestUtils.CreateUser("other-user");
+        await AmberContext.Users.AddAsync(otherUser);
+        await AmberContext.SaveChangesAsync();
+
+        var cellA = CreateCell("row-1", "000000000000001-00000001-device1", "aaa");
+        var cellB = CreateCell("row-1", "000000000000001-00000001-device1", "bb");
+        await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [cellA],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+        await _syncCellRepository.TryUpsertCellsAsync(
+            otherUser.Id,
+            [cellB],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+
+        // Act
+
+        var actual = await _syncCellRepository.CalculateTotalUsedStorageInBytesAsync();
+
+        // Assert
+
+        actual.Should().Be(cellA.SizeInBytes + cellB.SizeInBytes);
+    }
+
+    [TestMethod]
     public async Task GetCellsAfterServerSeqAsync_ValidInput_ReturnsCellsOrderedByServerSeq()
     {
         // Arrange
@@ -382,6 +414,71 @@ public class SyncCellRepositoryTests : RepositoryTestBase
             .SyncCells.Select(c => c.Column)
             .Should()
             .BeEquivalentTo([SyncCell.DeletedColumn, "title"]);
+    }
+
+    [TestMethod]
+    public async Task TryUpsertCellsAsync_InsertOverwriteAndTombstone_KeepsCountersEqualToStoredCells()
+    {
+        // Arrange
+
+        var title = CreateCell("row-1", "000000000000001-00000001-device1", "a long title");
+        var body = CreateCell("row-1", "000000000000001-00000002-device1", "body", "body");
+        var otherRow = CreateCell("row-2", "000000000000001-00000003-device1", "other");
+        var shorterTitle = CreateCell("row-1", "000000000000002-00000001-device1", "short");
+        var tombstone = CreateTombstone("row-1", "000000000000003-00000001-device1");
+
+        // Act
+
+        SyncCell[][] batches =
+        [
+            [title, body, otherRow],
+            [shorterTitle],
+            [tombstone],
+        ];
+        foreach (var batch in batches)
+        {
+            await _syncCellRepository.TryUpsertCellsAsync(
+                _userId,
+                batch,
+                maxStoragePerUserInBytes: long.MaxValue
+            );
+        }
+
+        // Assert
+
+        var state = AmberContext.UserSyncStates.AsNoTracking().Single();
+        state.UsedStorageInBytes.Should().Be(AmberContext.SyncCells.Sum(c => c.SizeInBytes));
+        state.LastServerSeq.Should().Be(AmberContext.SyncCells.Max(c => c.ServerSeq));
+    }
+
+    [TestMethod]
+    public async Task TryUpsertCellsAsync_BatchExceedsStorageLimit_LeavesCountersUnchanged()
+    {
+        // Arrange
+
+        var cell = CreateCell("row-1", "000000000000001-00000001-device1", "aaa");
+        await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [cell],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+
+        var tooLarge = CreateCell("row-2", "000000000000002-00000001-device1", "bbb");
+
+        // Act
+
+        var applied = await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [tooLarge],
+            maxStoragePerUserInBytes: cell.SizeInBytes
+        );
+
+        // Assert
+
+        applied.Should().BeFalse();
+        var state = AmberContext.UserSyncStates.AsNoTracking().Single();
+        state.LastServerSeq.Should().Be(1);
+        state.UsedStorageInBytes.Should().Be(cell.SizeInBytes);
     }
 
     private SyncCell CreateCell(string rowId, string hlc, string value, string column = "title") =>

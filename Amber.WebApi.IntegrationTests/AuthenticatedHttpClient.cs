@@ -81,8 +81,9 @@ public class AuthenticatedHttpClient
         string uri,
         object? body = null,
         bool canSignIn = true,
-        BodyType bodyType = BodyType.Json
-    ) => SendAsync("POST", uri, body, canSignIn, bodyType);
+        BodyType bodyType = BodyType.Json,
+        Action<HttpRequestMessage>? configureRequest = null
+    ) => SendAsync("POST", uri, body, canSignIn, bodyType, configureRequest);
 
     public Task<HttpResponseMessage> PutAsync(string uri, object? body = null) =>
         SendAsync("PUT", uri, body);
@@ -97,7 +98,8 @@ public class AuthenticatedHttpClient
         string uri,
         object? body = null,
         bool canSignIn = true,
-        BodyType bodyType = BodyType.Json
+        BodyType bodyType = BodyType.Json,
+        Action<HttpRequestMessage>? configureRequest = null
     )
     {
         if (_token is null && canSignIn)
@@ -124,6 +126,7 @@ public class AuthenticatedHttpClient
                 request.Content = content;
             }
         }
+        configureRequest?.Invoke(request);
         var response = await HttpClient.SendAsync(request);
         return response;
     }

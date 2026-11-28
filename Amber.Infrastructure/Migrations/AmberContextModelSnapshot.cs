@@ -17,7 +17,7 @@ namespace Amber.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -57,11 +57,28 @@ namespace Amber.Infrastructure.Migrations
 
                     b.HasKey("UserId", "Table", "RowId", "Column");
 
-                    b.HasIndex("UserId", "ServerSeq");
+                    b.HasIndex("UserId", "ServerSeq")
+                        .IsUnique();
 
                     b.HasIndex("UserId", "WrittenAt");
 
                     b.ToTable("sync_cells", (string)null);
+                });
+
+            modelBuilder.Entity("Amber.Domain.Sync.Entities.UserSyncState", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("LastServerSeq")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UsedStorageInBytes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_sync_states", (string)null);
                 });
 
             modelBuilder.Entity("Amber.Domain.Users.Entities.User", b =>
@@ -150,6 +167,15 @@ namespace Amber.Infrastructure.Migrations
                         });
 
                     b.Navigation("Hlc")
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Amber.Domain.Sync.Entities.UserSyncState", b =>
+                {
+                    b.HasOne("Amber.Domain.Users.Entities.User", null)
+                        .WithOne()
+                        .HasForeignKey("Amber.Domain.Sync.Entities.UserSyncState", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
