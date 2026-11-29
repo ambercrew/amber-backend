@@ -1,4 +1,5 @@
 using Amber.Domain.Common;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Domain.Sync.ValueObjects;
 
@@ -7,7 +8,7 @@ namespace Amber.Domain.Sync.ValueObjects;
 /// </summary>
 public class SyncCellId : ValueObject
 {
-    public Guid UserId { get; init; }
+    public UserId UserId { get; init; }
 
     public string Table { get; init; } = null!;
 
@@ -18,7 +19,7 @@ public class SyncCellId : ValueObject
     // Private parameterless constructor for EF Core
     private SyncCellId() { }
 
-    public SyncCellId(Guid userId, string table, string rowId, string column)
+    public SyncCellId(UserId userId, string table, string rowId, string column)
     {
         UserId = userId;
         Table = table;

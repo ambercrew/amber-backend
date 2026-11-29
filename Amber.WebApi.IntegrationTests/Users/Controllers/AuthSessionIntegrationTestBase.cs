@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Amber.Application.Queries.AreCredentialsValid;
 using Amber.Application.Users.Commands.SignUpUser;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Database;
 using Amber.WebApi.Users.Dto;
 using Microsoft.Extensions.DependencyInjection;
@@ -79,6 +80,6 @@ public abstract class AuthSessionIntegrationTestBase : IntegrationTestBase
         await action(scope.ServiceProvider.GetRequiredService<AmberContext>());
     }
 
-    private protected static Guid SessionIdOf(SignInResponseDto signIn) =>
-        Guid.ParseExact(signIn.RefreshToken![..signIn.RefreshToken!.IndexOf('.')], "N");
+    private protected static UserSessionId SessionIdOf(SignInResponseDto signIn) =>
+        new(Guid.ParseExact(signIn.RefreshToken![..signIn.RefreshToken!.IndexOf('.')], "N"));
 }

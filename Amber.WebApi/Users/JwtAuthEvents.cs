@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.ValueObjects;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Amber.WebApi.Users;
@@ -49,7 +50,9 @@ public class JwtAuthEvents(
             return;
         }
 
-        var state = await userSessionRepository.GetAuthStateIfExistsAsync(sessionId);
+        var state = await userSessionRepository.GetAuthStateIfExistsAsync(
+            new UserSessionId(sessionId)
+        );
 
         // The username check also covers a deleted user, whose sessions cascade away.
         if (state is null || state.Username != usernameValue)

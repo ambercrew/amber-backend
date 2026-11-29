@@ -1,5 +1,7 @@
+using Amber.Domain.Common;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Users.Entities;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Database.EntityConfigurations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -18,6 +20,24 @@ public class AmberContext(DbContextOptions<AmberContext> options) : DbContext(op
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(UserEntityTypeConfiguration).Assembly);
 
         UseUtcDateTimes(modelBuilder);
+    }
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<UserId>().HaveConversion<EntityIdConverter<UserId, Guid>>();
+        configurationBuilder
+            .Properties<UserSessionId>()
+            .HaveConversion<EntityIdConverter<UserSessionId, Guid>>();
+    }
+
+    /// <summary>Stores an id as its bare value.</summary>
+    private class EntityIdConverter<TId, TValue>()
+        : ValueConverter<TId, TValue>(id => id.Value, value => Create(value))
+        where TId : struct, IEntityId<TId, TValue>
+        where TValue : notnull
+    {
+        // Expression trees can't call a static abstract member directly.
+        private static TId Create(TValue value) => TId.From(value);
     }
 
     private static void UseUtcDateTimes(ModelBuilder modelBuilder)

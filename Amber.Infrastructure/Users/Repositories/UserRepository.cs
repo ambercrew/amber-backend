@@ -31,13 +31,13 @@ public class UserRepository(AmberContext amberContext)
 
     public async Task AddAsync(User user) => await AmberContext.Users.AddAsync(user);
 
-    public Task<User> GetUserByIdAsync(Guid id) =>
+    public Task<User> GetUserByIdAsync(UserId id) =>
         AmberContext.Users.SingleAsync(user => user.Id == id);
 
-    public Task<int> DeleteUserByIdAsync(Guid id) =>
+    public Task<int> DeleteUserByIdAsync(UserId id) =>
         AmberContext.Users.Where(u => u.Id == id).ExecuteDeleteAsync();
 
-    public async Task<IList<Guid>> GetInactiveUsersAsync(
+    public async Task<IList<UserId>> GetInactiveUsersAsync(
         DateTime cutoffDate,
         CancellationToken cancellationToken = default
     )

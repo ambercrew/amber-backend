@@ -1,5 +1,6 @@
 using Amber.Application.Users.Commands.DeleteUser;
 using Amber.Application.Users.Services;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Users.Repositories;
 using Amber.TestUtils;
 using Amber.TestUtils.Users;
@@ -31,7 +32,7 @@ public class DeleteUserCommandHandlerTests : RepositoryTestBase
     {
         // Arrange
 
-        var command = new DeleteUserCommand(Guid.NewGuid());
+        var command = new DeleteUserCommand(UserId.New());
 
         // Act & Assert
 

@@ -53,7 +53,7 @@ public class RevokeUserSessionCommandHandlerTests : RepositoryTestBase
 
         // Act
 
-        await _handler.HandleAsync(new RevokeUserSessionCommand(Guid.NewGuid(), session.Id));
+        await _handler.HandleAsync(new RevokeUserSessionCommand(UserId.New(), session.Id));
 
         // Assert
 

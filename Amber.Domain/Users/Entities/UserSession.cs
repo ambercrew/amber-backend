@@ -21,7 +21,13 @@ public class UserSession
     private UserSession() { }
 #pragma warning restore CS8618, CS9264
 
-    private UserSession(Guid id, Guid userId, DateTime now, TimeSpan lifetime, string tokenHash)
+    private UserSession(
+        UserSessionId id,
+        UserId userId,
+        DateTime now,
+        TimeSpan lifetime,
+        string tokenHash
+    )
     {
         Id = id;
         UserId = userId;
@@ -31,8 +37,8 @@ public class UserSession
         RefreshTokenHash = tokenHash;
     }
 
-    public Guid Id { get; init; }
-    public Guid UserId { get; init; }
+    public UserSessionId Id { get; init; }
+    public UserId UserId { get; init; }
     public DateTime CreatedAt { get; init; }
 
     public string RefreshTokenHash { get; private set; }
@@ -44,12 +50,12 @@ public class UserSession
     public DateTime? RevokedAt { get; private set; }
 
     public static (UserSession Session, RefreshToken Token) Start(
-        Guid userId,
+        UserId userId,
         DateTime now,
         TimeSpan lifetime
     )
     {
-        var token = RefreshToken.Generate(Guid.NewGuid());
+        var token = RefreshToken.Generate(UserSessionId.New());
         return (new UserSession(token.SessionId, userId, now, lifetime, token.Hash()), token);
     }
 

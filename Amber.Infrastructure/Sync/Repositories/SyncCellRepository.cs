@@ -1,6 +1,7 @@
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.Repositories;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Common;
 using Amber.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,7 @@ public class SyncCellRepository(AmberContext amberContext)
         ISyncCellRepository
 {
     public async Task<PushedServerSeqs?> TryUpsertCellsAsync(
-        Guid userId,
+        UserId userId,
         IList<SyncCell> cells,
         long maxStoragePerUserInBytes,
         CancellationToken cancellationToken = default
@@ -188,7 +189,7 @@ public class SyncCellRepository(AmberContext amberContext)
     /// for the same user waits here, then reads the stored cells only after this one has committed.
     /// </remarks>
     private async Task<UserSyncState> LockUserSyncStateAsync(
-        Guid userId,
+        UserId userId,
         CancellationToken cancellationToken
     )
     {
@@ -199,7 +200,7 @@ public class SyncCellRepository(AmberContext amberContext)
             .UserSyncStates.FromSql(
                 $"""
                 INSERT INTO user_sync_states ("UserId", "LastServerSeq", "UsedStorageInBytes")
-                VALUES ({userId}, 0, 0)
+                VALUES ({userId.Value}, 0, 0)
                 ON CONFLICT ("UserId") DO UPDATE
                 SET "LastServerSeq" = user_sync_states."LastServerSeq"
                 RETURNING "UserId", "LastServerSeq", "UsedStorageInBytes"
@@ -214,7 +215,7 @@ public class SyncCellRepository(AmberContext amberContext)
     private record StoredCell(string Table, string RowId, string Column, Hlc Hlc, long SizeInBytes);
 
     public async Task<IList<SyncCell>> GetCellsAfterServerSeqAsync(
-        Guid userId,
+        UserId userId,
         long sinceServerSeq,
         int pageSize,
         CancellationToken cancellationToken = default
@@ -228,7 +229,7 @@ public class SyncCellRepository(AmberContext amberContext)
     }
 
     public async Task<long> CalculateUserUsedStorageInBytesAsync(
-        Guid userId,
+        UserId userId,
         CancellationToken cancellationToken = default
     )
     {

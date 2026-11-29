@@ -13,13 +13,13 @@ public interface IUserRepository : IUnitOfWorkRepository
     Task<User?> GetUserByEmailIfExistsAsync(Email email);
     Task<User?> GetUserByGoogleIdIfExistsAsync(string googleId);
     Task AddAsync(User user);
-    Task<User> GetUserByIdAsync(Guid id);
+    Task<User> GetUserByIdAsync(UserId id);
 
     /// <summary>
     /// This method is not transactional and does not need to call save changes.
     /// Deleting a user also deletes the sync cells associated with it.
     /// </summary>
-    Task<int> DeleteUserByIdAsync(Guid id);
+    Task<int> DeleteUserByIdAsync(UserId id);
 
     /// <summary>
     /// Returns a list of inactive users where a user is inactive if any of the
@@ -27,7 +27,7 @@ public interface IUserRepository : IUnitOfWorkRepository
     /// Users registered for more than 6 months and has no synced cells.
     /// Users with synced cells but the last write to any of them was in 6 months.
     /// </summary>
-    Task<IList<Guid>> GetInactiveUsersAsync(
+    Task<IList<UserId>> GetInactiveUsersAsync(
         DateTime cutoffDate,
         CancellationToken cancellationToken = default
     );

@@ -14,7 +14,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, token) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, token) = UserSession.Start(UserId.New(), Now, Lifetime);
         var later = Now.AddDays(1);
 
         // Act
@@ -35,7 +35,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, token) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, token) = UserSession.Start(UserId.New(), Now, Lifetime);
         session.TryRotate(token, Now, Lifetime, out var newToken);
         var later = Now + UserSession.RetryGracePeriod + TimeSpan.FromSeconds(1);
 
@@ -55,7 +55,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, token) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, token) = UserSession.Start(UserId.New(), Now, Lifetime);
         session.TryRotate(token, Now, Lifetime, out var lostToken);
         var retryAt = Now.AddSeconds(10);
 
@@ -76,7 +76,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, _) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, _) = UserSession.Start(UserId.New(), Now, Lifetime);
         var forged = RefreshToken.Generate(session.Id);
 
         // Act
@@ -94,7 +94,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, token) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, token) = UserSession.Start(UserId.New(), Now, Lifetime);
         var afterExpiry = Now + Lifetime;
 
         // Act
@@ -112,7 +112,7 @@ public class UserSessionTests
     {
         // Arrange
 
-        var (session, token) = UserSession.Start(Guid.NewGuid(), Now, Lifetime);
+        var (session, token) = UserSession.Start(UserId.New(), Now, Lifetime);
         session.Revoke(Now);
 
         // Act

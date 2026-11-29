@@ -27,6 +27,20 @@ dotnet ef database update --startup-project ./Amber.WebApi --project ./Amber.Inf
 
 CSharpier runs automatically as a pre-commit hook via Husky.Net. To format manually: `dotnet csharpier format .`
 
+## Skills
+
+Load the matching skill in `.claude/skills/` before working in its area:
+
+- `amber-backend-coding-standards` — **always**, when writing or reviewing code: no global mutable state, where each kind of class goes, built-ins first and ask before adding a NuGet package or custom replacement
+- `auth-sessions` (sign-in, tokens, refresh sessions, sign-out), `cloud-sync` (push/pull of sync cells)
+- `skill-creator` — when creating, changing or reviewing a skill, with the backend's rules in `amber-backend-coding-standards`' "Writing skills"
+- `dotnet-backend-patterns` — general C#/.NET backend practices (async, DI, EF Core, testing), alongside `amber-backend-coding-standards`
+- `skill-creator` and `dotnet-backend-patterns` are third-party, installed with `npx skills` into `.agents/skills/` (symlinked here, pinned in `skills-lock.json`); update with `npx skills update -p`, don't edit them by hand
+
+CLAUDE.md and the backend's own skills win over the third-party ones. From `dotnet-backend-patterns`, skip: the `Result<T>` pattern (handlers throw, and `DefaultExceptionHandler` maps exceptions to status codes); `IOptions<T>` (settings classes are bound in `Program.cs` and registered as singletons); xUnit and Moq (tests use MSTest, NSubstitute and AwesomeAssertions, named and structured as below); its folder layout (see `amber-backend-coding-standards`); and Dapper, Redis and caching layers, which aren't installed — ask before adding any.
+
+When a change alters what one of these skills describes, update the skill in the same change.
+
 ## Architecture
 
 Clean Architecture with CQRS across four layers:
@@ -63,13 +77,15 @@ Queries return a result via `IQuery<TResult>` and `IQueryHandler<TQuery, TResult
 
 **Entities** have a private parameterless constructor for EF Core, immutable IDs/creation properties via `init`, and expose domain logic as methods.
 
+**IDs** are per-entity `readonly record struct`s implementing `IEntityId<TSelf, TValue>` (`Amber.Domain/Common/IEntityId.cs`), never a bare `Guid`: `UserId`, `UserSessionId`, including foreign keys like `UserSession.UserId`. Create new ones with `UserId.New()`. A new ID type copies `UserId.cs` (keeping its `[JsonConverter]` attribute, so the API sends the bare value) and gets one `HaveConversion` line in `AmberContext.ConfigureConventions`; Swagger maps every Guid-backed ID to a uuid string automatically. Unwrap with `.Value` only at the edges (raw SQL parameters, claim parsing, format strings).
+
 **Repositories** implement `IRepository` (marker interface) and extend `UnitOfWorkRepositoryBase`, which provides `SaveChangesAsync()`. All `IRepository` implementations are auto-registered as Scoped via `AddAllImplementationsForInterface()`. Same pattern applies to `IDomainService` and `IApplicationService`.
 
 ## Testing
 
 Unit tests use **MSTest** + **NSubstitute** (mocking) + **AwesomeAssertions** (fluent). Integration tests use `WebApplicationFactory<Program>` with `AmberWebApplicationFactory`, which swaps the real PostgreSQL `DbContext` for an in-memory SQLite one and auto-creates the schema. Base classes `IntegrationTestBase` and `RepositoryTestBase` handle setup/teardown.
 
-Architecture tests in `Amber.Domain.Tests` use **NetArchTest.Rules** to enforce layer dependency rules.
+Architecture tests (`Amber.WebApi.Tests/ArchitectureTests.cs`) use **NetArchTest.Rules** to enforce layer dependency rules.
 
 Coverage is collected via Coverlet (XPlat format). Minimum threshold is 70%; DTOs, exceptions, and migrations are excluded.
 
@@ -106,14 +122,8 @@ public async Task HandleAsync_Scenario_ExpectedResult()
 
 ## Auth
 
-A sign-in starts a `UserSession` (`Amber.Domain/Users/Entities/UserSession.cs`), which is one refresh token family: a 15-minute access token carrying a `session_id` claim, plus an opaque `{sessionId}.{secret}` refresh token, of which only the current and previous hashes are stored. `POST /auth/refresh` rotates it; presenting any older token revokes the session, except a retry of the last rotation within `UserSession.RetryGracePeriod`. `JwtAuthEvents` checks every token with one primary-key lookup of its session joined to its user (`IUserSessionRepository.GetAuthStateIfExistsAsync`), rejecting one whose session is revoked or gone, or that was issued before the user's `SignOutDate`, so a sign-out ends a session's access tokens at once too. Sign-out ends one session, while sign-out-all and a password change move `SignOutDate` (which also ends every session started before it) and revoke every session.
-
-Every access token belongs to a session: `JwtAuthEvents` rejects one without a `session_id`, which is how the old clients' 60-day tokens now fail. Sign-in, sign-up and Google sign-in return 426 unless the client sends `X-Supports-Refresh-Tokens`, so old clients are told to update instead of being signed out every 15 minutes.
-
-To keep a refresh from beating a sign-out, the sign-out date and the session revokes are saved together, `RevokedAt` is a concurrency token next to `RefreshTokenHash`, and a token minted for an existing session (refresh, verify-email) is stamped with a time from before the session was last checked, never one after. The session revoke, not that timestamp, is what reliably ends a raced token, since the two times can come from API instances whose clocks drift.
+A sign-in starts a `UserSession`: a 15-minute access token carrying a `session_id` claim, plus a rotating `{sessionId}.{secret}` refresh token (`POST /auth/refresh`), of which only hashes are stored. `JwtAuthEvents` checks every token against its session and the user's `SignOutDate`, so ending a session ends its access tokens at once. Sign-out-all and a password change go through `IUserSignOutService`. Sign-in endpoints return 426 without `X-Supports-Refresh-Tokens`. Load the `auth-sessions` skill before changing any of it: its saves are ordered to keep a refresh from beating a sign-out.
 
 ## Sync
 
-Cell-level, offline-first sync (modeled on the desktop client's Rust CRDT engine), replacing the old whole-blob `SyncedEntity` model. `Amber.Domain/Sync/Entities/SyncCell.cs` is keyed by `(UserId, Table, RowId, Column)` and resolves conflicts last-write-wins via `Hlc` (a fixed-width, lexicographically sortable clock string). `SyncCellId` bundles the key for domain code but isn't itself EF-mapped — EF Core can't key on complex/owned properties, so the four components stay flat columns on `SyncCell`; only use `.Id.*` on already-materialized collections, never inside an `IQueryable` predicate.
-
-Flow: `SyncController` (`POST /push`, `GET /pull`, protobuf wire format, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`, whose `TryUpsertCellsAsync` applies LWW upserts (and drops cells older than a new tombstone) in a single `SaveChanges`, rejecting up front a batch that would grow the user's storage past `SyncConfiguration.MaxStoragePerUserInBytes`. Each push runs in one transaction that first locks the user's `UserSyncState` row (a no-op `UPDATE`, since SQLite has no `FOR UPDATE`), so pushes for one user are serialized across API instances; that row also holds the user's `LastServerSeq` and `UsedStorageInBytes` counters, which must change in the same transaction as the cells. `(UserId, ServerSeq)` is unique. So a push's seqs are one unbroken run, which it returns (`PushedServerSeqs` → protobuf `PushResponse`), letting the client skip pulling its own cells back.
+Cell-level, offline-first sync with the desktop app: `SyncCell`s keyed by `(UserId, Table, RowId, Column)`, resolved last-write-wins by `Hlc` (compared part by part with `Hlc.IsAfter`, never as strings). `SyncController` (`POST /push`, `GET /pull`, protobuf, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`. Each push locks the user's `UserSyncState` row, applies the cells and the user's counters in one transaction, enforces `SyncConfiguration.MaxStoragePerUserInBytes`, and returns the unbroken run of `ServerSeq`s it wrote. Load the `cloud-sync` skill before changing it; its wire format is shared with the desktop app.

@@ -19,17 +19,17 @@ public static class ControllerBaseExtensions
         return new Username(value);
     }
 
-    public static Guid GetSignedInUserId(this ControllerBase controllerBase)
+    public static UserId GetSignedInUserId(this ControllerBase controllerBase)
     {
         var value = controllerBase
             .HttpContext.User?.Claims?.FirstOrDefault(x => x.Type == ClaimTypes.NameIdentifier)
             ?.Value;
-        if (string.IsNullOrEmpty(value))
+        if (!Guid.TryParse(value, out var userId))
             throw new UnauthorizedException("Please sign-in first.");
-        return Guid.Parse(value);
+        return new(userId);
     }
 
-    public static Guid GetSignedInSessionId(this ControllerBase controllerBase)
+    public static UserSessionId GetSignedInSessionId(this ControllerBase controllerBase)
     {
         var value = controllerBase
             .HttpContext.User?.Claims?.FirstOrDefault(x =>
@@ -38,7 +38,7 @@ public static class ControllerBaseExtensions
             ?.Value;
         if (!Guid.TryParse(value, out var sessionId))
             throw new UnauthorizedException("Please sign-in first.");
-        return sessionId;
+        return new(sessionId);
     }
 
     /// <summary>When the signed-in access token was issued.</summary>

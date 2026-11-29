@@ -78,7 +78,7 @@ public class UserControllerTests
     {
         // Arrange
 
-        var userId = Guid.NewGuid();
+        var userId = UserId.New();
         _mockHttpContext.SetupSignedUser(id: userId);
 
         // Act

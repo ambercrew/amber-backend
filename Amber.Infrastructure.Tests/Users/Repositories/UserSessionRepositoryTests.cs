@@ -178,7 +178,7 @@ public class UserSessionRepositoryTests : RepositoryTestBase
 
         // Act
 
-        var actual = await _userSessionRepository.GetAuthStateIfExistsAsync(Guid.NewGuid());
+        var actual = await _userSessionRepository.GetAuthStateIfExistsAsync(UserSessionId.New());
 
         // Assert
 
@@ -196,7 +196,7 @@ public class UserSessionRepositoryTests : RepositoryTestBase
     }
 
     /// <summary>Changes the stored token hash behind the tracked entity's back.</summary>
-    private string RotateConcurrently(Guid sessionId)
+    private string RotateConcurrently(UserSessionId sessionId)
     {
         var otherHash = RefreshToken.Generate(sessionId).Hash();
         AmberContext

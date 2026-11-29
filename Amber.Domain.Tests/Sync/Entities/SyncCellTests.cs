@@ -1,6 +1,7 @@
 using System.Text;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Domain.Tests.Sync.Entities;
 
@@ -12,7 +13,7 @@ public class SyncCellTests
     {
         // Arrange
 
-        var id = new SyncCellId(Guid.NewGuid(), "table", "row", "column");
+        var id = new SyncCellId(UserId.New(), "table", "row", "column");
         var hlc = new Hlc("100-0-device");
 
         // Act
@@ -29,7 +30,7 @@ public class SyncCellTests
     {
         // Arrange
 
-        var id = new SyncCellId(Guid.NewGuid(), "table", "row", "column");
+        var id = new SyncCellId(UserId.New(), "table", "row", "column");
         var hlc = new Hlc("100-0-device");
         var value = Encoding.UTF8.GetBytes("some payload");
 
@@ -47,7 +48,7 @@ public class SyncCellTests
     {
         // Arrange
 
-        var id = new SyncCellId(Guid.NewGuid(), "table", "row", "column");
+        var id = new SyncCellId(UserId.New(), "table", "row", "column");
         var hlc = new Hlc("100-0-device");
         var cell = new SyncCell(id, null, hlc, "device");
         var newValue = Encoding.UTF8.GetBytes("updated payload");
@@ -66,7 +67,7 @@ public class SyncCellTests
     {
         // Arrange
 
-        var id = new SyncCellId(Guid.NewGuid(), "table", "row", "column");
+        var id = new SyncCellId(UserId.New(), "table", "row", "column");
         var hlc = new Hlc("100-0-device");
         var cell = new SyncCell(id, null, hlc, "device");
         var newHlc = new Hlc("200-0-another-device-id");
@@ -85,7 +86,7 @@ public class SyncCellTests
     {
         // Arrange
 
-        var id = new SyncCellId(Guid.NewGuid(), "table", "row", "column");
+        var id = new SyncCellId(UserId.New(), "table", "row", "column");
         var hlc = new Hlc("100-0-device");
         var cell = new SyncCell(id, null, hlc, "device");
 

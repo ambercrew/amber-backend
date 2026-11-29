@@ -1,3 +1,5 @@
+using Amber.Domain.Users.ValueObjects;
+
 namespace Amber.Domain.Sync.Entities;
 
 /// <summary>
@@ -9,12 +11,12 @@ public class UserSyncState
     // Private parameterless constructor for EF Core
     private UserSyncState() { }
 
-    public UserSyncState(Guid userId)
+    public UserSyncState(UserId userId)
     {
         UserId = userId;
     }
 
-    public Guid UserId { get; init; }
+    public UserId UserId { get; init; }
 
     /// <summary>
     /// The highest <see cref="SyncCell.ServerSeq"/> handed out to this user. Never goes down,

@@ -1,5 +1,6 @@
 using System.Text;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Domain.Sync.Entities;
 
@@ -36,7 +37,7 @@ public class SyncCell
         DeviceId = deviceId;
     }
 
-    public Guid UserId { get; init; }
+    public UserId UserId { get; init; }
 
     public string Table { get; init; } = null!;
 

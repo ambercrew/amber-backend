@@ -28,8 +28,8 @@ public class MockHttpContext : HttpContext
 
     public void SetupSignedUser(
         Username? username = null,
-        Guid? id = null,
-        Guid? sessionId = null,
+        UserId? id = null,
+        UserSessionId? sessionId = null,
         DateTime? issuedAt = null
     )
     {

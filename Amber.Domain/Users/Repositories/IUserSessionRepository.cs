@@ -1,5 +1,6 @@
 using Amber.Domain.Common.Interfaces;
 using Amber.Domain.Users.Entities;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Domain.Users.Repositories;
 
@@ -7,15 +8,15 @@ public interface IUserSessionRepository : IUnitOfWorkRepository
 {
     Task AddAsync(UserSession session);
 
-    Task<UserSession?> GetByIdIfExistsAsync(Guid sessionId);
+    Task<UserSession?> GetByIdIfExistsAsync(UserSessionId sessionId);
 
-    Task<IReadOnlyList<UserSession>> GetAllForUserAsync(Guid userId);
+    Task<IReadOnlyList<UserSession>> GetAllForUserAsync(UserId userId);
 
     /// <summary>
     /// Reads, in one primary-key lookup, what every authenticated request checks its access token
     /// against. Null if the session doesn't exist (any more).
     /// </summary>
-    Task<SessionAuthState?> GetAuthStateIfExistsAsync(Guid sessionId);
+    Task<SessionAuthState?> GetAuthStateIfExistsAsync(UserSessionId sessionId);
 
     void Remove(UserSession session);
 

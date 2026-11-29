@@ -1,6 +1,7 @@
 using Amber.Domain.Common.Interfaces;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Domain.Sync.Repositories;
 
@@ -17,21 +18,21 @@ public interface ISyncCellRepository : IUnitOfWorkRepository
     /// </summary>
     /// <returns>The server seqs the batch wrote; null if it was rejected for exceeding the storage limit.</returns>
     Task<PushedServerSeqs?> TryUpsertCellsAsync(
-        Guid userId,
+        UserId userId,
         IList<SyncCell> cells,
         long maxStoragePerUserInBytes,
         CancellationToken cancellationToken = default
     );
 
     Task<IList<SyncCell>> GetCellsAfterServerSeqAsync(
-        Guid userId,
+        UserId userId,
         long sinceServerSeq,
         int pageSize,
         CancellationToken cancellationToken = default
     );
 
     Task<long> CalculateUserUsedStorageInBytesAsync(
-        Guid userId,
+        UserId userId,
         CancellationToken cancellationToken = default
     );
 

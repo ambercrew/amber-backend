@@ -1,5 +1,6 @@
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Sync.Repositories;
 using Amber.TestUtils;
 using Amber.TestUtils.Users;
@@ -11,7 +12,7 @@ namespace Amber.Infrastructure.Tests.Sync.Repositories;
 public class SyncCellRepositoryTests : RepositoryTestBase
 {
     private SyncCellRepository _syncCellRepository = null!;
-    private Guid _userId;
+    private UserId _userId;
 
     [TestInitialize]
     public async Task Initialize()

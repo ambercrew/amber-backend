@@ -1,9 +1,10 @@
 using Amber.Domain.Users.Entities;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Application.Users.Dto;
 
 public record UserInformationDto(
-    Guid Id,
+    UserId Id,
     string Username,
     string FirstName,
     string LastName,

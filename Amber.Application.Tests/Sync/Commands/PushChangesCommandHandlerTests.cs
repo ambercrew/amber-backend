@@ -4,6 +4,7 @@ using Amber.Domain.Sync.Configurations;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.Repositories;
 using Amber.Domain.Sync.ValueObjects;
+using Amber.Domain.Users.ValueObjects;
 
 namespace Amber.Application.Tests.Sync.Commands;
 
@@ -13,7 +14,7 @@ public class PushChangesCommandHandlerTests
     private PushChangesCommandHandler _handler = null!;
     private ISyncCellRepository _syncCellRepository = null!;
 
-    private static readonly Guid UserId = Guid.NewGuid();
+    private static readonly UserId UserId = UserId.New();
 
     [TestMethod]
     public async Task HandleAsync_RepositoryAcceptsBatch_ReturnsServerSeqsItWrote()

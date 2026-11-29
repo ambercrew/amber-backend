@@ -10,7 +10,7 @@ public class RefreshTokenTests
     {
         // Arrange
 
-        var token = RefreshToken.Generate(Guid.NewGuid());
+        var token = RefreshToken.Generate(UserSessionId.New());
 
         // Act
 

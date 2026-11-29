@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Amber.Application.Users.Dto;
+using Amber.Domain.Users.ValueObjects;
 using Amber.WebApi.Configurations;
 using Microsoft.IdentityModel.Tokens;
 
@@ -27,7 +28,11 @@ public class JwtTokenService(JwtConfiguration jwtConfiguration)
     /// A token minted for an existing session passes a time from before the session was last
     /// checked, so a sign-out racing the request still ends the token.
     /// </param>
-    public string CreateToken(UserInformationDto user, Guid sessionId, DateTime? issuedAt = null)
+    public string CreateToken(
+        UserInformationDto user,
+        UserSessionId sessionId,
+        DateTime? issuedAt = null
+    )
     {
         IList<Claim> claims =
         [

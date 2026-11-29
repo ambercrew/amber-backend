@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.ValueObjects;
 using Amber.WebApi.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -10,8 +11,8 @@ namespace Amber.WebApi.Tests.Users;
 [TestClass]
 public class JwtAuthEventsTests
 {
-    private static readonly Guid UserId = Guid.NewGuid();
-    private static readonly Guid SessionId = Guid.NewGuid();
+    private static readonly UserId UserId = UserId.New();
+    private static readonly UserSessionId SessionId = UserSessionId.New();
 
     private IUserSessionRepository _userSessionRepository = null!;
     private MockHttpContext _mockHttpContext = null!;

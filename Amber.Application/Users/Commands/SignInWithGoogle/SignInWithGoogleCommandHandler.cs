@@ -66,7 +66,7 @@ public partial class SignInWithGoogleCommandHandler(
         );
 
         var user = new User(
-            id: Guid.NewGuid(),
+            id: UserId.New(),
             username: username,
             email: email,
             firstName: string.IsNullOrWhiteSpace(googleUserInfo.FirstName)

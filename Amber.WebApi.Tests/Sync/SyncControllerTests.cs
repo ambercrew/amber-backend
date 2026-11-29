@@ -21,7 +21,7 @@ public class SyncControllerTests
     private IQueryMediator _queryMediator = null!;
     private SyncController _controller = null!;
 
-    private static readonly Guid UserId = Guid.NewGuid();
+    private static readonly UserId UserId = UserId.New();
     private static readonly Username Username = new("test-user");
 
     [TestInitialize]

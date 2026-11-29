@@ -7,7 +7,7 @@ public static class UserTestUtils
 {
     public static User CreateUser(
         string username,
-        Guid? id = null,
+        UserId? id = null,
         Email? email = null,
         string? firstName = null,
         string? lastName = null,
@@ -21,7 +21,7 @@ public static class UserTestUtils
     )
     {
         return new User(
-            id: id ?? Guid.NewGuid(),
+            id: id ?? UserId.New(),
             username: new Username(username),
             email: email ?? new Email($"{username}@test.com"),
             firstName: firstName ?? "first-name",

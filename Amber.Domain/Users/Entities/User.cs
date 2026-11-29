@@ -13,7 +13,7 @@ public partial class User
 #pragma warning restore CS8618, CS9264
 
     public User(
-        Guid id,
+        UserId id,
         Username username,
         Email email,
         string firstName,
@@ -48,7 +48,7 @@ public partial class User
         }
     }
 
-    public Guid Id { get; init; }
+    public UserId Id { get; init; }
     public Username Username { get; init; }
     public Email Email { get; init; }
     public DateTime RegistrationDate { get; init; }

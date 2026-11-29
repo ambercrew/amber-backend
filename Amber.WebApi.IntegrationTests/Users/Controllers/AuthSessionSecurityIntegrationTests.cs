@@ -50,7 +50,7 @@ public class AuthSessionSecurityIntegrationTests : AuthSessionIntegrationTestBas
 
         var username = await SignUpAsync();
         var signIn = await SignInAsync(username);
-        var guessed = $"{SessionIdOf(signIn):N}.guessed-secret";
+        var guessed = $"{SessionIdOf(signIn).Value:N}.guessed-secret";
 
         // Act
 

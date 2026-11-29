@@ -63,7 +63,7 @@ public class AuthControllerTests
             .Returns(new UserSessionDto(SessionId, "session-refresh-token"));
     }
 
-    private static readonly Guid SessionId = Guid.NewGuid();
+    private static readonly UserSessionId SessionId = UserSessionId.New();
 
     [TestMethod]
     public async Task SignInAsync_ClientWithoutRefreshTokenSupport_ThrowsClientUpgradeRequiredException()
@@ -167,7 +167,7 @@ public class AuthControllerTests
         _commandMediator
             .SendAsync(new UpdatePasswordCommand(input, user.Username))
             .Returns(UserInformationDto.FromUser(user));
-        _mockHttpContext.SetupSignedUser(user.Username, sessionId: Guid.NewGuid());
+        _mockHttpContext.SetupSignedUser(user.Username, sessionId: UserSessionId.New());
 
         // Act
 
@@ -273,7 +273,7 @@ public class AuthControllerTests
     {
         // Arrange
 
-        var userId = Guid.NewGuid();
+        var userId = UserId.New();
         _mockHttpContext.SetupSignedUser(new Username("test-user"), userId, SessionId);
 
         // Act
@@ -291,7 +291,7 @@ public class AuthControllerTests
     private static void ValidateToken(
         string token,
         string username,
-        Guid userId,
+        UserId userId,
         bool isVerifiedUser = false
     )
     {

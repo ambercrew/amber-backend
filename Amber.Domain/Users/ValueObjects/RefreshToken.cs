@@ -12,16 +12,16 @@ public class RefreshToken : ValueObject
 {
     private const int SecretSizeInBytes = 32;
 
-    public Guid SessionId { get; }
+    public UserSessionId SessionId { get; }
     public string Secret { get; }
 
-    private RefreshToken(Guid sessionId, string secret)
+    private RefreshToken(UserSessionId sessionId, string secret)
     {
         SessionId = sessionId;
         Secret = secret;
     }
 
-    public static RefreshToken Generate(Guid sessionId) =>
+    public static RefreshToken Generate(UserSessionId sessionId) =>
         new(sessionId, Base64UrlEncode(RandomNumberGenerator.GetBytes(SecretSizeInBytes)));
 
     public static bool TryParse(string? value, [NotNullWhen(true)] out RefreshToken? token)
@@ -37,7 +37,7 @@ public class RefreshToken : ValueObject
             return false;
         }
 
-        token = new RefreshToken(sessionId, value[(separator + 1)..]);
+        token = new RefreshToken(new(sessionId), value[(separator + 1)..]);
         return true;
     }
 
@@ -45,7 +45,7 @@ public class RefreshToken : ValueObject
     public string Hash() =>
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Secret)));
 
-    public override string ToString() => $"{SessionId:N}.{Secret}";
+    public override string ToString() => $"{SessionId.Value:N}.{Secret}";
 
     private static string Base64UrlEncode(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');

@@ -1,6 +1,7 @@
 using Amber.Application.Users.BackgroundJobs;
 using Amber.Application.Users.Commands.DeleteUser;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.ValueObjects;
 using LiteBus.Commands.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -43,7 +44,7 @@ public class InactiveUserCleanupJobTests
 
         _userRepository
             .GetInactiveUsersAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns(new List<Guid>());
+            .Returns(new List<UserId>());
 
         // Act
 
@@ -61,7 +62,7 @@ public class InactiveUserCleanupJobTests
     {
         // Arrange
 
-        var userIds = new List<Guid> { Guid.NewGuid(), Guid.NewGuid() };
+        var userIds = new List<UserId> { UserId.New(), UserId.New() };
 
         _userRepository
             .GetInactiveUsersAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
@@ -86,12 +87,12 @@ public class InactiveUserCleanupJobTests
     {
         // Arrange
 
-        var failingUserId = Guid.NewGuid();
-        var successUserId = Guid.NewGuid();
+        var failingUserId = UserId.New();
+        var successUserId = UserId.New();
 
         _userRepository
             .GetInactiveUsersAsync(Arg.Any<DateTime>(), Arg.Any<CancellationToken>())
-            .Returns(new List<Guid> { failingUserId, successUserId });
+            .Returns(new List<UserId> { failingUserId, successUserId });
 
         _commandMediator
             .SendAsync(new DeleteUserCommand(failingUserId), Arg.Any<CancellationToken>())

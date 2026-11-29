@@ -1,5 +1,6 @@
 using Amber.Domain.Users.Entities;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Common;
 using Amber.Infrastructure.Database;
 using Microsoft.EntityFrameworkCore;
@@ -16,13 +17,13 @@ public class UserSessionRepository(AmberContext amberContext)
     public async Task AddAsync(UserSession session) =>
         await AmberContext.UserSessions.AddAsync(session);
 
-    public Task<UserSession?> GetByIdIfExistsAsync(Guid sessionId) =>
+    public Task<UserSession?> GetByIdIfExistsAsync(UserSessionId sessionId) =>
         AmberContext.UserSessions.FirstOrDefaultAsync(s => s.Id == sessionId);
 
-    public async Task<IReadOnlyList<UserSession>> GetAllForUserAsync(Guid userId) =>
+    public async Task<IReadOnlyList<UserSession>> GetAllForUserAsync(UserId userId) =>
         await AmberContext.UserSessions.Where(s => s.UserId == userId).ToListAsync();
 
-    public Task<SessionAuthState?> GetAuthStateIfExistsAsync(Guid sessionId) =>
+    public Task<SessionAuthState?> GetAuthStateIfExistsAsync(UserSessionId sessionId) =>
         (
             from session in AmberContext.UserSessions
             where session.Id == sessionId

@@ -39,7 +39,7 @@ public class SignUpUserCommandHandler(
         );
 
         var user = new User(
-            id: Guid.NewGuid(),
+            id: UserId.New(),
             username: username,
             email: email,
             firstName: command.SignUpDto.FirstName,
