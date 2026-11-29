@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Security.Claims;
 using Amber.Domain.Users.ValueObjects;
 using Amber.WebApi.Exceptions;
+using Amber.WebApi.Users;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Amber.WebApi.Extensions;
@@ -25,5 +27,37 @@ public static class ControllerBaseExtensions
         if (string.IsNullOrEmpty(value))
             throw new UnauthorizedException("Please sign-in first.");
         return Guid.Parse(value);
+    }
+
+    public static Guid GetSignedInSessionId(this ControllerBase controllerBase)
+    {
+        var value = controllerBase
+            .HttpContext.User?.Claims?.FirstOrDefault(x =>
+                x.Type == JwtTokenService.SessionIdClaimType
+            )
+            ?.Value;
+        if (!Guid.TryParse(value, out var sessionId))
+            throw new UnauthorizedException("Please sign-in first.");
+        return sessionId;
+    }
+
+    /// <summary>When the signed-in access token was issued.</summary>
+    public static DateTime GetSignedInTokenIssuedAt(this ControllerBase controllerBase)
+    {
+        var value = controllerBase
+            .HttpContext.User?.Claims?.FirstOrDefault(x =>
+                x.Type == JwtTokenService.IssuedAtClaimType
+            )
+            ?.Value;
+        if (
+            !DateTime.TryParse(
+                value,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var issuedAt
+            )
+        )
+            throw new UnauthorizedException("Please sign-in first.");
+        return issuedAt;
     }
 }

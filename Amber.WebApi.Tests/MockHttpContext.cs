@@ -1,6 +1,7 @@
 using System.IO.Pipelines;
 using System.Security.Claims;
 using Amber.Domain.Users.ValueObjects;
+using Amber.WebApi.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http;
@@ -25,9 +26,24 @@ public class MockHttpContext : HttpContext
         Request.BodyReader.Returns(pipeReader);
     }
 
-    public void SetupSignedUser(Username? username = null, Guid? id = null)
+    public void SetupSignedUser(
+        Username? username = null,
+        Guid? id = null,
+        Guid? sessionId = null,
+        DateTime? issuedAt = null
+    )
     {
         IList<Claim> claims = [];
+
+        if (sessionId is not null)
+        {
+            claims.Add(new Claim(JwtTokenService.SessionIdClaimType, sessionId.Value.ToString()));
+        }
+
+        if (issuedAt is not null)
+        {
+            claims.Add(new Claim(JwtTokenService.IssuedAtClaimType, issuedAt.Value.ToString("o")));
+        }
 
         if (username is not null)
         {

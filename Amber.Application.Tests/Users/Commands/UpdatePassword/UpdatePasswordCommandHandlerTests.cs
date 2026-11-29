@@ -1,4 +1,5 @@
 using Amber.Application.Users.Commands.UpdatePassword;
+using Amber.Domain.Users.Services;
 using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Users.Repositories;
 using Amber.TestUtils;
@@ -20,6 +21,7 @@ public class UpdatePasswordCommandHandlerTests : RepositoryTestBase
         _userRepository = new UserRepository(AmberContext);
         _handler = new UpdatePasswordCommandHandler(
             _userRepository,
+            new UserSignOutService(new UserSessionRepository(AmberContext)),
             Substitute.For<ILogger<UpdatePasswordCommandHandler>>()
         );
     }

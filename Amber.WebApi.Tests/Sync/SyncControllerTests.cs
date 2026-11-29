@@ -29,6 +29,9 @@ public class SyncControllerTests
     {
         _commandMediator = Substitute.For<ICommandMediator>();
         _queryMediator = Substitute.For<IQueryMediator>();
+        _commandMediator
+            .SendAsync(Arg.Any<PushChangesCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new PushedChangesDto(PreviousServerSeq: 4, LastServerSeq: 5));
         _controller = new(_queryMediator, _commandMediator);
         _mockHttpContext = new();
         _mockHttpContext.SetupSignedUser(Username, UserId);
@@ -36,7 +39,7 @@ public class SyncControllerTests
     }
 
     [TestMethod]
-    public async Task PushAsync_ValidInput_ReturnsOk()
+    public async Task PushAsync_ValidInput_ReturnsSerializedServerSeqs()
     {
         // Arrange
 
@@ -44,11 +47,14 @@ public class SyncControllerTests
 
         // Act
 
-        var actual = (IStatusCodeActionResult)await _controller.PushAsync(CancellationToken.None);
+        var actual = (FileContentResult)await _controller.PushAsync(CancellationToken.None);
 
         // Assert
 
-        actual.StatusCode.Should().Be(StatusCodes.Status200OK);
+        actual.ContentType.Should().Be("application/x-protobuf");
+        var response = PushResponse.Parser.ParseFrom(actual.FileContents);
+        response.PreviousServerSeq.Should().Be(4);
+        response.LastServerSeq.Should().Be(5);
     }
 
     [TestMethod]

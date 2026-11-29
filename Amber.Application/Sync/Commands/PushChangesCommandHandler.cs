@@ -1,3 +1,4 @@
+using Amber.Application.Sync.Dto;
 using Amber.Domain.Sync.Configurations;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.Repositories;
@@ -9,9 +10,9 @@ namespace Amber.Application.Sync.Commands;
 public class PushChangesCommandHandler(
     ISyncCellRepository syncCellRepository,
     SyncConfiguration syncConfiguration
-) : ICommandHandler<PushChangesCommand>
+) : ICommandHandler<PushChangesCommand, PushedChangesDto>
 {
-    public async Task HandleAsync(
+    public async Task<PushedChangesDto> HandleAsync(
         PushChangesCommand command,
         CancellationToken cancellationToken = default
     )
@@ -25,18 +26,20 @@ public class PushChangesCommandHandler(
             ))
             .ToList();
 
-        var applied = await syncCellRepository.TryUpsertCellsAsync(
+        var pushed = await syncCellRepository.TryUpsertCellsAsync(
             command.UserId,
             cells,
             syncConfiguration.MaxStoragePerUserInBytes,
             cancellationToken
         );
 
-        if (!applied)
+        if (pushed is null)
         {
             throw new InsufficientStorageException(
                 "You have exceeded the maximum storage per user."
             );
         }
+
+        return new PushedChangesDto(pushed.Previous, pushed.Last);
     }
 }

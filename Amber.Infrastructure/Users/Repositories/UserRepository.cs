@@ -31,12 +31,6 @@ public class UserRepository(AmberContext amberContext)
 
     public async Task AddAsync(User user) => await AmberContext.Users.AddAsync(user);
 
-    public Task<DateTime> GetUserSignOutDateTimeAsync(Username username) =>
-        AmberContext
-            .Users.Where(user => user.Username.Value == username.Value)
-            .Select(user => user.SignOutDate)
-            .FirstAsync();
-
     public Task<User> GetUserByIdAsync(Guid id) =>
         AmberContext.Users.SingleAsync(user => user.Id == id);
 

@@ -16,12 +16,24 @@ public class JwtTokenService(JwtConfiguration jwtConfiguration)
     /// </summary>
     public const string IssuedAtClaimType = "issued_at";
 
-    public string CreateToken(UserInformationDto user)
+    /// <summary>
+    /// The session an access token belongs to. Not "sid", which the inbound claim mapping would
+    /// rename.
+    /// </summary>
+    public const string SessionIdClaimType = "session_id";
+
+    /// <param name="issuedAt">
+    /// When the token counts as issued, checked against the user's sign-out date; now by default.
+    /// A token minted for an existing session passes a time from before the session was last
+    /// checked, so a sign-out racing the request still ends the token.
+    /// </param>
+    public string CreateToken(UserInformationDto user, Guid sessionId, DateTime? issuedAt = null)
     {
         IList<Claim> claims =
         [
             new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new Claim(ClaimTypes.Name, user.Username),
+            new Claim(SessionIdClaimType, sessionId.ToString()),
         ];
 
         if (user.IsEmailVerified)
@@ -29,10 +41,11 @@ public class JwtTokenService(JwtConfiguration jwtConfiguration)
             claims.Add(new Claim(ClaimTypes.Role, Constants.Roles.VerifiedUser));
         }
 
-        // Adding one second so that the issued utc is always bigger than
-        // the sign-out date on registration.
-        var issuedAt = DateTime.UtcNow.AddSeconds(1);
-        claims.Add(new Claim(IssuedAtClaimType, issuedAt.ToString("o")));
+        // Not stamped ahead: a token issued before a sign-out must be older than its sign-out date.
+        var issued = issuedAt ?? DateTime.UtcNow;
+        claims.Add(new Claim(IssuedAtClaimType, issued.ToString("o")));
+
+        var expires = issued.AddMinutes(jwtConfiguration.AccessTokenExpiryInMinutes);
 
         var signingCredentials = new SigningCredentials(
             new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtConfiguration.SecretKey)),
@@ -43,7 +56,7 @@ public class JwtTokenService(JwtConfiguration jwtConfiguration)
             issuer: jwtConfiguration.Issuer,
             audience: jwtConfiguration.Audience,
             claims: claims,
-            expires: issuedAt.AddDays(jwtConfiguration.ExpiryInDays),
+            expires: expires,
             signingCredentials: signingCredentials
         );
 

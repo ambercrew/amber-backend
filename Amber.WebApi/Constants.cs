@@ -12,12 +12,27 @@ public static class Constants
         public const string VerifiedUser = "VerifiedUser";
     }
 
+    public static class Headers
+    {
+        /// <summary>
+        /// Sent by clients that can refresh. Signing in without it is refused, since older clients
+        /// only understand long-lived tokens and must be updated.
+        /// </summary>
+        public const string SupportsRefreshTokens = "X-Supports-Refresh-Tokens";
+    }
+
     public static class Policies
     {
         /// <summary>
         /// The name of the policy used for rate limiting for the auth controller.
         /// </summary>
         public const string AuthRateLimitingPolicyName = "AuthRateLimitingPolicyName";
+
+        /// <summary>
+        /// The name of the policy used for rate limiting refreshing sessions, which
+        /// every signed-in device does routinely, so it's looser than the sign-in one.
+        /// </summary>
+        public const string SessionRateLimitingPolicyName = "SessionRateLimitingPolicyName";
     }
 
     public static class Sync

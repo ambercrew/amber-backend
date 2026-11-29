@@ -9,7 +9,7 @@ namespace Amber.WebApi.IntegrationTests.Users.Controllers;
 public class AuthControllerIntegrationTests : IntegrationTestBase
 {
     [TestMethod]
-    public async Task CannotAcceptTokenAfterSignOut()
+    public async Task CannotAcceptTokenAfterSignOutAll()
     {
         // Arrange
 
@@ -18,10 +18,9 @@ public class AuthControllerIntegrationTests : IntegrationTestBase
 
         // Act
 
-        // Waiting 2 seconds since the issued at is one second after the sign-in date.
-        Thread.Sleep(2000);
-
-        var firstSignOutResponse = await authenticatedHttpClient.PostAsync("api/v1/auth/sign-out");
+        var firstSignOutResponse = await authenticatedHttpClient.PostAsync(
+            "api/v1/auth/sign-out-all"
+        );
         firstSignOutResponse.EnsureSuccessStatusCode();
         // AuthenticatedHttpClient will use the same token!
         var secondSignOutResponse = await authenticatedHttpClient.PostAsync(

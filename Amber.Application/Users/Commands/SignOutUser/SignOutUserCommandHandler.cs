@@ -1,10 +1,14 @@
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.Services;
 using LiteBus.Commands.Abstractions;
 
 namespace Amber.Application.Users.Commands.SignOutUser;
 
-public class SignOutUserCommandHandler(IUserRepository userRepository)
-    : ICommandHandler<SignOutUserCommand>
+/// <summary>Signs the user out on every device.</summary>
+public class SignOutUserCommandHandler(
+    IUserRepository userRepository,
+    IUserSignOutService userSignOutService
+) : ICommandHandler<SignOutUserCommand>
 {
     public async Task HandleAsync(
         SignOutUserCommand command,
@@ -12,7 +16,6 @@ public class SignOutUserCommandHandler(IUserRepository userRepository)
     )
     {
         var user = await userRepository.GetUserByUsernameAsync(command.Username);
-        user.SignOutDate = DateTime.UtcNow;
-        await userRepository.SaveChangesAsync();
+        await userSignOutService.SignOutEverywhereAsync(user);
     }
 }

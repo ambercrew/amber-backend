@@ -19,6 +19,7 @@ public class SyncController(IQueryMediator queryMediator, ICommandMediator comma
 {
     [HttpPost("push")]
     [Consumes("application/x-protobuf")]
+    [Produces("application/x-protobuf")]
     [RequestSizeLimit(Constants.Sync.MaxPushRequestBytes)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -34,9 +35,18 @@ public class SyncController(IQueryMediator queryMediator, ICommandMediator comma
 
         var userId = this.GetSignedInUserId();
 
-        await commandMediator.SendAsync(new PushChangesCommand(cells, userId), cancellationToken);
+        var pushed = await commandMediator.SendAsync(
+            new PushChangesCommand(cells, userId),
+            cancellationToken
+        );
 
-        return Ok();
+        // Lets the client skip pulling its own cells back.
+        var response = new PushResponse
+        {
+            PreviousServerSeq = pushed.PreviousServerSeq,
+            LastServerSeq = pushed.LastServerSeq,
+        };
+        return File(response.ToByteArray(), "application/x-protobuf");
     }
 
     [HttpGet("pull")]

@@ -1,5 +1,6 @@
 using Amber.Application.Users.Dto;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.Services;
 using Amber.Domain.Users.ValueObjects;
 using LiteBus.Commands.Abstractions;
 using Microsoft.Extensions.Logging;
@@ -8,6 +9,7 @@ namespace Amber.Application.Users.Commands.UpdatePassword;
 
 public class UpdatePasswordCommandHandler(
     IUserRepository userRepository,
+    IUserSignOutService userSignOutService,
     ILogger<UpdatePasswordCommandHandler> logger
 ) : ICommandHandler<UpdatePasswordCommand, UserInformationDto>
 {
@@ -32,9 +34,9 @@ public class UpdatePasswordCommandHandler(
             new PlainPassword(command.UpdatePasswordDto.NewPassword)
         );
         user.Password = hashedPassword;
-        user.SignOutDate = DateTime.UtcNow;
 
-        await userRepository.SaveChangesAsync();
+        // Saves the new password along with the sign-out.
+        await userSignOutService.SignOutEverywhereAsync(user);
         logger.LogInformation("Updated password for '{Username}'.", command.Username.Value);
 
         return UserInformationDto.FromUser(user);

@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Amber.Domain.Users.Repositories;
-using Amber.Domain.Users.ValueObjects;
 using Amber.WebApi.Users;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,16 +10,122 @@ namespace Amber.WebApi.Tests.Users;
 [TestClass]
 public class JwtAuthEventsTests
 {
-    private IUserRepository _userRepository = null!;
+    private static readonly Guid UserId = Guid.NewGuid();
+    private static readonly Guid SessionId = Guid.NewGuid();
+
+    private IUserSessionRepository _userSessionRepository = null!;
     private MockHttpContext _mockHttpContext = null!;
     private JwtAuthEvents _jwtAuthEvents = null!;
 
     [TestInitialize]
     public void Initialize()
     {
-        _userRepository = Substitute.For<IUserRepository>();
+        _userSessionRepository = Substitute.For<IUserSessionRepository>();
         _mockHttpContext = new();
-        _jwtAuthEvents = new(_userRepository, Substitute.For<ILogger<JwtAuthEvents>>());
+        _jwtAuthEvents = new(_userSessionRepository, Substitute.For<ILogger<JwtAuthEvents>>());
+    }
+
+    private void ArrangeSession(
+        DateTime? signOutDate = null,
+        DateTime? revokedAt = null,
+        string username = "test-user"
+    ) =>
+        _userSessionRepository
+            .GetAuthStateIfExistsAsync(SessionId)
+            .Returns(
+                new SessionAuthState(
+                    username,
+                    signOutDate ?? DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(5)),
+                    revokedAt
+                )
+            );
+
+    [TestMethod]
+    public async Task TokenValidated_NoSessionClaim_RequestRejected()
+    {
+        // Arrange
+
+        ArrangeSession();
+        var context = CreateContext("test-user", DateTime.UtcNow, hasSession: false);
+
+        // Act
+
+        await _jwtAuthEvents.TokenValidated(context);
+
+        // Assert
+
+        context.Result!.Failure.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public async Task TokenValidated_SessionDoesNotExist_RequestRejected()
+    {
+        // Arrange
+
+        var context = CreateContext("test-user", DateTime.UtcNow);
+        _userSessionRepository
+            .GetAuthStateIfExistsAsync(SessionId)
+            .Returns((SessionAuthState?)null);
+
+        // Act
+
+        await _jwtAuthEvents.TokenValidated(context);
+
+        // Assert
+
+        context.Result!.Failure.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public async Task TokenValidated_SessionRevoked_RequestRejected()
+    {
+        // Arrange
+
+        ArrangeSession(revokedAt: DateTime.UtcNow);
+        var context = CreateContext("test-user", DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(1)));
+
+        // Act
+
+        await _jwtAuthEvents.TokenValidated(context);
+
+        // Assert
+
+        context.Result!.Failure.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public async Task TokenValidated_SessionOfOtherUser_RequestRejected()
+    {
+        // Arrange
+
+        ArrangeSession(username: "other-user");
+        var context = CreateContext("test-user", DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(1)));
+
+        // Act
+
+        await _jwtAuthEvents.TokenValidated(context);
+
+        // Assert
+
+        context.Result!.Failure.Should().NotBeNull();
+    }
+
+    [TestMethod]
+    public async Task TokenValidated_IssuedJustBeforeSignOut_RequestRejected()
+    {
+        // Arrange
+
+        var signOutDate = DateTime.UtcNow;
+        ArrangeSession(signOutDate);
+        var context = CreateContext("test-user", signOutDate.AddMilliseconds(-1));
+
+        // Act
+
+        await _jwtAuthEvents.TokenValidated(context);
+
+        // Assert
+
+        context.Result!.Failure.Should().NotBeNull();
     }
 
     [TestMethod]
@@ -44,13 +149,8 @@ public class JwtAuthEventsTests
     {
         // Arrange
 
+        ArrangeSession();
         var context = CreateContext("test-user");
-        _userRepository
-            .IsUsernameUsedAsync(new Username("test-user"))
-            .Returns(Task.FromResult(true));
-        _userRepository
-            .GetUserSignOutDateTimeAsync(new Username("test-user"))
-            .Returns(DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(5)));
 
         // Act
 
@@ -66,16 +166,11 @@ public class JwtAuthEventsTests
     {
         // Arrange
 
+        ArrangeSession();
         var context = CreateContext(
             "test-user",
             DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(10))
         );
-        _userRepository
-            .IsUsernameUsedAsync(new Username("test-user"))
-            .Returns(Task.FromResult(true));
-        _userRepository
-            .GetUserSignOutDateTimeAsync(new Username("test-user"))
-            .Returns(DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(5)));
 
         // Act
 
@@ -91,13 +186,8 @@ public class JwtAuthEventsTests
     {
         // Arrange
 
+        ArrangeSession();
         var context = CreateContext("test-user", DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(1)));
-        _userRepository
-            .IsUsernameUsedAsync(new Username("test-user"))
-            .Returns(Task.FromResult(true));
-        _userRepository
-            .GetUserSignOutDateTimeAsync(new Username("test-user"))
-            .Returns(DateTime.UtcNow.Subtract(TimeSpan.FromMinutes(5)));
 
         // Act
 
@@ -108,9 +198,22 @@ public class JwtAuthEventsTests
         context.Result.Should().BeNull();
     }
 
-    private TokenValidatedContext CreateContext(string username = "", DateTime? issuedAt = null)
+    private TokenValidatedContext CreateContext(
+        string username = "",
+        DateTime? issuedAt = null,
+        bool hasSession = true
+    )
     {
-        IList<Claim> claims = [new Claim(ClaimTypes.Name, username)];
+        IList<Claim> claims =
+        [
+            new Claim(ClaimTypes.Name, username),
+            new Claim(ClaimTypes.NameIdentifier, UserId.ToString()),
+        ];
+
+        if (hasSession)
+        {
+            claims.Add(new Claim(JwtTokenService.SessionIdClaimType, SessionId.ToString()));
+        }
 
         if (issuedAt is not null)
         {

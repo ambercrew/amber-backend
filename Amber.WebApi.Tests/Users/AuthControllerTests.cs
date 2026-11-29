@@ -2,8 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Amber.Application.Queries.AreCredentialsValid;
 using Amber.Application.Users.Commands.ResendEmailVerificationCode;
-using Amber.Application.Users.Commands.SignOutUser;
+using Amber.Application.Users.Commands.RevokeUserSession;
 using Amber.Application.Users.Commands.SignUpUser;
+using Amber.Application.Users.Commands.StartUserSession;
 using Amber.Application.Users.Commands.UpdatePassword;
 using Amber.Application.Users.Commands.VerifyUserEmail;
 using Amber.Application.Users.Dto;
@@ -12,6 +13,7 @@ using Amber.Application.Users.Queries.GetUserByUsername;
 using Amber.Domain.Users.ValueObjects;
 using Amber.TestUtils.Users;
 using Amber.WebApi.Configurations;
+using Amber.WebApi.Exceptions;
 using Amber.WebApi.Users;
 using Amber.WebApi.Users.Dto;
 using LiteBus.Commands.Abstractions;
@@ -37,15 +39,14 @@ public class AuthControllerTests
     {
         _commandMediator = Substitute.For<ICommandMediator>();
         _queryMediator = Substitute.For<IQueryMediator>();
-        var jwtTokenService = new JwtTokenService(
-            new JwtConfiguration
-            {
-                SecretKey = "unit-test-secret-key-unit-test-secret-key",
-                Issuer = "Amber.Tests",
-                Audience = "Amber.Tests",
-                ExpiryInDays = 60,
-            }
-        );
+        var jwtConfiguration = new JwtConfiguration
+        {
+            SecretKey = "unit-test-secret-key-unit-test-secret-key",
+            Issuer = "Amber.Tests",
+            Audience = "Amber.Tests",
+            AccessTokenExpiryInMinutes = 15,
+        };
+        var jwtTokenService = new JwtTokenService(jwtConfiguration);
         _controller = new(
             Substitute.For<ILogger<AuthController>>(),
             _commandMediator,
@@ -53,7 +54,31 @@ public class AuthControllerTests
             jwtTokenService
         );
         _mockHttpContext = new();
+        _mockHttpContext.Request.Headers.Returns(
+            new HeaderDictionary { [Constants.Headers.SupportsRefreshTokens] = "true" }
+        );
         _controller.ControllerContext.HttpContext = _mockHttpContext;
+        _commandMediator
+            .SendAsync(Arg.Any<StartUserSessionCommand>())
+            .Returns(new UserSessionDto(SessionId, "session-refresh-token"));
+    }
+
+    private static readonly Guid SessionId = Guid.NewGuid();
+
+    [TestMethod]
+    public async Task SignInAsync_ClientWithoutRefreshTokenSupport_ThrowsClientUpgradeRequiredException()
+    {
+        // Arrange
+
+        _mockHttpContext.Request.Headers.Returns(new HeaderDictionary());
+        var input = new SignInDto("test-user", "testPassword123");
+
+        // Act & Assert
+
+        await _controller
+            .Invoking(c => c.SignInAsync(input))
+            .Should()
+            .ThrowExactlyAsync<ClientUpgradeRequiredException>();
     }
 
     [TestMethod]
@@ -96,6 +121,7 @@ public class AuthControllerTests
         actual.StatusCode.Should().Be(StatusCodes.Status200OK);
         var response = (SignInResponseDto)actual.Value!;
         response.User.Should().Be(UserInformationDto.FromUser(user));
+        response.RefreshToken.Should().Be("session-refresh-token");
         ValidateToken(response.Token, "test-user", user.Id);
     }
 
@@ -141,7 +167,7 @@ public class AuthControllerTests
         _commandMediator
             .SendAsync(new UpdatePasswordCommand(input, user.Username))
             .Returns(UserInformationDto.FromUser(user));
-        _mockHttpContext.SetupSignedUser(user.Username);
+        _mockHttpContext.SetupSignedUser(user.Username, sessionId: Guid.NewGuid());
 
         // Act
 
@@ -164,8 +190,13 @@ public class AuthControllerTests
         // Arrange
 
         var input = new VerifyEmailDto("12345678");
+        var issuedAt = DateTime.UtcNow.AddMinutes(-5);
 
-        _mockHttpContext.SetupSignedUser(new Username("test-user"));
+        _mockHttpContext.SetupSignedUser(
+            new Username("test-user"),
+            sessionId: SessionId,
+            issuedAt: issuedAt
+        );
 
         var user = UserTestUtils.CreateUser("test-user", isEmailVerified: true);
         _queryMediator
@@ -181,6 +212,11 @@ public class AuthControllerTests
         actual.StatusCode.Should().Be(StatusCodes.Status200OK);
         var response = (SignInResponseDto)actual.Value!;
         ValidateToken(response.Token, "test-user", user.Id, true);
+        response.RefreshToken.Should().BeNull();
+        var issuedAtClaim = new JwtSecurityTokenHandler()
+            .ReadJwtToken(response.Token)
+            .Claims.Single(c => c.Type == JwtTokenService.IssuedAtClaimType);
+        issuedAtClaim.Value.Should().Be(issuedAt.ToString("o"));
 
         await _commandMediator
             .Received()
@@ -233,12 +269,12 @@ public class AuthControllerTests
     }
 
     [TestMethod]
-    public async Task SignOutAsync_ValidInput_UserSignedOut()
+    public async Task SignOutAsync_ValidInput_RevokesCallersSession()
     {
         // Arrange
 
-        _mockHttpContext.SetupSignedUser(new Username("test-user"));
-        var user = UserTestUtils.CreateUser("test-user");
+        var userId = Guid.NewGuid();
+        _mockHttpContext.SetupSignedUser(new Username("test-user"), userId, SessionId);
 
         // Act
 
@@ -247,7 +283,9 @@ public class AuthControllerTests
         // Assert
 
         actual.StatusCode.Should().Be(StatusCodes.Status200OK);
-        await _commandMediator.Received().SendAsync(new SignOutUserCommand(user.Username));
+        await _commandMediator
+            .Received()
+            .SendAsync(new RevokeUserSessionCommand(userId, SessionId));
     }
 
     private static void ValidateToken(
@@ -277,6 +315,11 @@ public class AuthControllerTests
             claims.Should().NotContain(c => c.Type == ClaimTypes.Role);
         }
 
-        jwtToken.ValidTo.Should().BeAfter(DateTime.UtcNow.AddDays(59));
+        claims
+            .Should()
+            .Contain(c =>
+                c.Type == JwtTokenService.SessionIdClaimType && c.Value == SessionId.ToString()
+            );
+        jwtToken.ValidTo.Should().BeBefore(DateTime.UtcNow.AddMinutes(16));
     }
 }

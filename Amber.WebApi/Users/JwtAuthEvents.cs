@@ -1,43 +1,31 @@
 using System.Globalization;
 using System.Security.Claims;
 using Amber.Domain.Users.Repositories;
-using Amber.Domain.Users.ValueObjects;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace Amber.WebApi.Users;
 
 /// <summary>
-/// Validates that the token was not issued before user sign-out date and if so it rejects the
-/// token.
+/// Rejects a token whose session was revoked or no longer exists, one issued before the user's
+/// sign-out date, and one without a session, which only the long-lived tokens of old clients lack.
+/// All of it is checked with a single primary-key lookup of the session joined to its user.
 /// </summary>
-public class JwtAuthEvents(IUserRepository userRepository, ILogger<JwtAuthEvents> logger)
-    : JwtBearerEvents
+public class JwtAuthEvents(
+    IUserSessionRepository userSessionRepository,
+    ILogger<JwtAuthEvents> logger
+) : JwtBearerEvents
 {
     public override async Task TokenValidated(TokenValidatedContext context)
     {
-        var usernameValue = context
-            .Principal?.Claims?.FirstOrDefault(x => x.Type == ClaimTypes.Name)
-            ?.Value;
+        var usernameValue = GetClaim(context, ClaimTypes.Name);
 
         if (string.IsNullOrEmpty(usernameValue))
         {
-            logger.LogInformation("No username is in the token!");
-            context.Fail("Invalid token.");
+            Reject(context, "No username is in the token!");
             return;
         }
 
-        var username = new Username(usernameValue);
-
-        if (!await userRepository.IsUsernameUsedAsync(username))
-        {
-            logger.LogInformation("Cannot find the user with username '{Username}'", usernameValue);
-            context.Fail("Invalid token.");
-            return;
-        }
-
-        var issuedAtValue = context
-            .Principal?.Claims?.FirstOrDefault(x => x.Type == JwtTokenService.IssuedAtClaimType)
-            ?.Value;
+        var issuedAtValue = GetClaim(context, JwtTokenService.IssuedAtClaimType);
 
         if (
             string.IsNullOrEmpty(issuedAtValue)
@@ -49,19 +37,36 @@ public class JwtAuthEvents(IUserRepository userRepository, ILogger<JwtAuthEvents
             )
         )
         {
-            logger.LogInformation("The issued datetime is null!");
-            context.Fail("Invalid token.");
+            Reject(context, "The issued datetime is null!");
             return;
         }
 
-        var signOutDateTime = await userRepository.GetUserSignOutDateTimeAsync(username);
-
-        if (signOutDateTime > issuedAt)
+        if (
+            !Guid.TryParse(GetClaim(context, JwtTokenService.SessionIdClaimType), out var sessionId)
+        )
         {
-            logger.LogInformation(
-                "Rejecting the token since the user signed-out after issuing it!"
-            );
-            context.Fail("Invalid token.");
+            Reject(context, "Rejecting a token without a session.");
+            return;
+        }
+
+        var state = await userSessionRepository.GetAuthStateIfExistsAsync(sessionId);
+
+        // The username check also covers a deleted user, whose sessions cascade away.
+        if (state is null || state.Username != usernameValue)
+        {
+            Reject(context, "Rejecting a token whose session doesn't exist for its user.");
+            return;
+        }
+
+        if (state.RevokedAt is not null)
+        {
+            Reject(context, "Rejecting a token of a revoked session.");
+            return;
+        }
+
+        if (state.SignOutDate > issuedAt)
+        {
+            Reject(context, "Rejecting the token since the user signed-out after issuing it!");
         }
     }
 
@@ -74,5 +79,14 @@ public class JwtAuthEvents(IUserRepository userRepository, ILogger<JwtAuthEvents
         context.HandleResponse();
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         return Task.CompletedTask;
+    }
+
+    private static string? GetClaim(TokenValidatedContext context, string type) =>
+        context.Principal?.Claims?.FirstOrDefault(x => x.Type == type)?.Value;
+
+    private void Reject(TokenValidatedContext context, string reason)
+    {
+        logger.LogInformation("{Reason}", reason);
+        context.Fail("Invalid token.");
     }
 }

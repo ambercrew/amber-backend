@@ -1,5 +1,6 @@
 using Amber.Domain.Common.Interfaces;
 using Amber.Domain.Sync.Entities;
+using Amber.Domain.Sync.ValueObjects;
 
 namespace Amber.Domain.Sync.Repositories;
 
@@ -14,8 +15,8 @@ public interface ISyncCellRepository : IUnitOfWorkRepository
     /// grow it is always applied. Concurrent calls for the same user, from any API instance,
     /// run one at a time.
     /// </summary>
-    /// <returns>true if the batch was applied; false if it was rejected for exceeding the storage limit.</returns>
-    Task<bool> TryUpsertCellsAsync(
+    /// <returns>The server seqs the batch wrote; null if it was rejected for exceeding the storage limit.</returns>
+    Task<PushedServerSeqs?> TryUpsertCellsAsync(
         Guid userId,
         IList<SyncCell> cells,
         long maxStoragePerUserInBytes,

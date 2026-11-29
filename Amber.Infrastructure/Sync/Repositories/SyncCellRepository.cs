@@ -11,7 +11,7 @@ public class SyncCellRepository(AmberContext amberContext)
     : UnitOfWorkRepositoryBase(amberContext),
         ISyncCellRepository
 {
-    public async Task<bool> TryUpsertCellsAsync(
+    public async Task<PushedServerSeqs?> TryUpsertCellsAsync(
         Guid userId,
         IList<SyncCell> cells,
         long maxStoragePerUserInBytes,
@@ -96,7 +96,7 @@ public class SyncCellRepository(AmberContext amberContext)
 
         if (writes.Count == 0)
         {
-            return true;
+            return new PushedServerSeqs(state.LastServerSeq, state.LastServerSeq);
         }
 
         // A deleted row only needs its tombstone, so its older cells (e.g. a whole PDF) are
@@ -119,10 +119,11 @@ public class SyncCellRepository(AmberContext amberContext)
         // A push that doesn't grow storage is always let through, even for a user over the limit.
         if (storageDelta > 0 && state.UsedStorageInBytes + storageDelta > maxStoragePerUserInBytes)
         {
-            return false;
+            return null;
         }
 
-        var serverSeq = state.LastServerSeq;
+        var previousServerSeq = state.LastServerSeq;
+        var serverSeq = previousServerSeq;
         var writtenAt = DateTime.UtcNow;
         var trackedEntities = new List<object>();
 
@@ -173,7 +174,8 @@ public class SyncCellRepository(AmberContext amberContext)
             AmberContext.Entry(entity).State = EntityState.Detached;
         }
 
-        return true;
+        // Unbroken, as the user's row lock keeps other pushes out until this one commits.
+        return new PushedServerSeqs(previousServerSeq, serverSeq);
     }
 
     /// <summary>

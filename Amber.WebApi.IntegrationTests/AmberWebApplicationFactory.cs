@@ -15,12 +15,20 @@ using Microsoft.Extensions.Hosting;
 
 namespace Amber.WebApi.IntegrationTests;
 
-internal class AmberWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
+/// <param name="settings">Configuration values overriding the app's, e.g. <c>Jwt:AllowLegacyTokens</c>.</param>
+internal class AmberWebApplicationFactory(IReadOnlyDictionary<string, string?>? settings = null)
+    : WebApplicationFactory<Program>,
+        IDisposable
 {
     private SqliteConnection _connection = null!;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            builder.UseSetting(key, value);
+        }
+
         _connection = new SqliteConnection("Filename=:memory:");
         _connection.CreateFunction("now", () => DateTime.Now);
         _connection.Open();

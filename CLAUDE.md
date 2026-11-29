@@ -34,7 +34,7 @@ Clean Architecture with CQRS across four layers:
 - **Amber.Domain** — Entities, value objects, repository interfaces. No dependencies on other layers.
 - **Amber.Application** — CQRS commands/queries/handlers, DTOs, application services. Depends only on Domain.
 - **Amber.Infrastructure** — EF Core `AmberContext` (PostgreSQL), repository implementations, email, background jobs. Depends on Domain and Application.
-- **Amber.WebApi** — Controllers, middleware, DI wiring, rate limiting, cookie auth. Depends on all layers.
+- **Amber.WebApi** — Controllers, middleware, DI wiring, rate limiting, JWT bearer auth. Depends on all layers.
 
 **Test projects:** `Amber.Domain.Tests`, `Amber.Application.Tests`, `Amber.Infrastructure.Tests`, `Amber.WebApi.Tests` (unit), `Amber.WebApi.IntegrationTests` (full HTTP stack with SQLite in-memory).
 
@@ -104,8 +104,16 @@ public async Task HandleAsync_Scenario_ExpectedResult()
 }
 ```
 
+## Auth
+
+A sign-in starts a `UserSession` (`Amber.Domain/Users/Entities/UserSession.cs`), which is one refresh token family: a 15-minute access token carrying a `session_id` claim, plus an opaque `{sessionId}.{secret}` refresh token, of which only the current and previous hashes are stored. `POST /auth/refresh` rotates it; presenting any older token revokes the session, except a retry of the last rotation within `UserSession.RetryGracePeriod`. `JwtAuthEvents` checks every token with one primary-key lookup of its session joined to its user (`IUserSessionRepository.GetAuthStateIfExistsAsync`), rejecting one whose session is revoked or gone, or that was issued before the user's `SignOutDate`, so a sign-out ends a session's access tokens at once too. Sign-out ends one session, while sign-out-all and a password change move `SignOutDate` (which also ends every session started before it) and revoke every session.
+
+Every access token belongs to a session: `JwtAuthEvents` rejects one without a `session_id`, which is how the old clients' 60-day tokens now fail. Sign-in, sign-up and Google sign-in return 426 unless the client sends `X-Supports-Refresh-Tokens`, so old clients are told to update instead of being signed out every 15 minutes.
+
+To keep a refresh from beating a sign-out, the sign-out date and the session revokes are saved together, `RevokedAt` is a concurrency token next to `RefreshTokenHash`, and a token minted for an existing session (refresh, verify-email) is stamped with a time from before the session was last checked, never one after. The session revoke, not that timestamp, is what reliably ends a raced token, since the two times can come from API instances whose clocks drift.
+
 ## Sync
 
 Cell-level, offline-first sync (modeled on the desktop client's Rust CRDT engine), replacing the old whole-blob `SyncedEntity` model. `Amber.Domain/Sync/Entities/SyncCell.cs` is keyed by `(UserId, Table, RowId, Column)` and resolves conflicts last-write-wins via `Hlc` (a fixed-width, lexicographically sortable clock string). `SyncCellId` bundles the key for domain code but isn't itself EF-mapped — EF Core can't key on complex/owned properties, so the four components stay flat columns on `SyncCell`; only use `.Id.*` on already-materialized collections, never inside an `IQueryable` predicate.
 
-Flow: `SyncController` (`POST /push`, `GET /pull`, protobuf wire format, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`, whose `TryUpsertCellsAsync` applies LWW upserts (and drops cells older than a new tombstone) in a single `SaveChanges`, rejecting up front a batch that would grow the user's storage past `SyncConfiguration.MaxStoragePerUserInBytes`. Each push runs in one transaction that first locks the user's `UserSyncState` row (a no-op `UPDATE`, since SQLite has no `FOR UPDATE`), so pushes for one user are serialized across API instances; that row also holds the user's `LastServerSeq` and `UsedStorageInBytes` counters, which must change in the same transaction as the cells. `(UserId, ServerSeq)` is unique.
+Flow: `SyncController` (`POST /push`, `GET /pull`, protobuf wire format, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`, whose `TryUpsertCellsAsync` applies LWW upserts (and drops cells older than a new tombstone) in a single `SaveChanges`, rejecting up front a batch that would grow the user's storage past `SyncConfiguration.MaxStoragePerUserInBytes`. Each push runs in one transaction that first locks the user's `UserSyncState` row (a no-op `UPDATE`, since SQLite has no `FOR UPDATE`), so pushes for one user are serialized across API instances; that row also holds the user's `LastServerSeq` and `UsedStorageInBytes` counters, which must change in the same transaction as the cells. `(UserId, ServerSeq)` is unique. So a push's seqs are one unbroken run, which it returns (`PushedServerSeqs` → protobuf `PushResponse`), letting the client skip pulling its own cells back.

@@ -13,7 +13,6 @@ public interface IUserRepository : IUnitOfWorkRepository
     Task<User?> GetUserByEmailIfExistsAsync(Email email);
     Task<User?> GetUserByGoogleIdIfExistsAsync(string googleId);
     Task AddAsync(User user);
-    Task<DateTime> GetUserSignOutDateTimeAsync(Username username);
     Task<User> GetUserByIdAsync(Guid id);
 
     /// <summary>

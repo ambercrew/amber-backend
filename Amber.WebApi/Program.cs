@@ -4,9 +4,11 @@ using Amber.Application.Services;
 using Amber.Application.Sync.BackgroundJobs;
 using Amber.Application.Sync.Commands;
 using Amber.Application.Users.BackgroundJobs;
+using Amber.Application.Users.Commands.RefreshUserSession;
 using Amber.Application.Users.Queries.GetUserByUsername;
 using Amber.Domain.Common.Interfaces;
 using Amber.Domain.Sync.Configurations;
+using Amber.Domain.Users.Configurations;
 using Amber.Domain.Users.ValueObjects;
 using Amber.Infrastructure.Database;
 using Amber.Infrastructure.Users.Configurations;
@@ -123,6 +125,15 @@ builder.Services.AddRateLimiter(opts =>
         return CreateRateLimitPartitionFromConfiguration(context, configuration);
     });
 
+    opts.AddPolicy(Constants.Policies.SessionRateLimitingPolicyName, context =>
+    {
+        var configuration = builder
+            .Configuration.GetSection("SessionRateLimiterConfiguration")
+            .Get<RateLimiterConfiguration>()!;
+
+        return CreateRateLimitPartitionFromConfiguration(context, configuration);
+    });
+
     opts.OnRejected = async (context, ct) =>
     {
         context.HttpContext.Response.StatusCode = 429;
@@ -203,12 +214,20 @@ builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidOperationExc
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<UnauthorizedException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InsufficientStorageException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<BadHttpRequestException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidRefreshTokenException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<ConcurrentRefreshException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<ClientUpgradeRequiredException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidProtocolBufferException>>();
 
 var syncConfigurations = builder
     .Configuration.GetSection("SyncConfigurations")
     .Get<SyncConfiguration>()!;
 builder.Services.AddSingleton(syncConfigurations);
+
+var userSessionConfiguration = builder
+    .Configuration.GetSection("UserSessions")
+    .Get<UserSessionConfiguration>()!;
+builder.Services.AddSingleton(userSessionConfiguration);
 
 builder.Services.AddProblemDetails();
 builder

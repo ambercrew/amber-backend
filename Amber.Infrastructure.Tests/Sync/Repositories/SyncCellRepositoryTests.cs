@@ -41,10 +41,63 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Id.RowId.Should().Be("row-1");
         stored.ServerSeq.Should().Be(1);
+    }
+
+    [TestMethod]
+    public async Task TryUpsertCellsAsync_AfterEarlierPush_ReturnsServerSeqsItWrote()
+    {
+        // Arrange
+
+        await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [CreateCell("row-1", "000000000000001-00000001-device1", "value-1")],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+        var cells = new[]
+        {
+            CreateCell("row-2", "000000000000002-00000001-device1", "value-2"),
+            CreateCell("row-3", "000000000000003-00000001-device1", "value-3"),
+        };
+
+        // Act
+
+        var actual = await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            cells,
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+
+        // Assert
+
+        actual.Should().Be(new PushedServerSeqs(1, 3));
+    }
+
+    [TestMethod]
+    public async Task TryUpsertCellsAsync_OnlyStaleCells_ReturnsEmptyRange()
+    {
+        // Arrange
+
+        await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [CreateCell("row-1", "000000000000002-00000001-device1", "value-1")],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+
+        // Act
+
+        var actual = await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [CreateCell("row-1", "000000000000001-00000001-device1", "older")],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+
+        // Assert
+
+        actual.Should().Be(new PushedServerSeqs(1, 1));
     }
 
     [TestMethod]
@@ -71,7 +124,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Value.Should().BeEquivalentTo("new"u8.ToArray());
         stored.ServerSeq.Should().Be(2);
@@ -101,14 +154,14 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Value.Should().BeEquivalentTo("new"u8.ToArray());
         stored.ServerSeq.Should().Be(1);
     }
 
     [TestMethod]
-    public async Task TryUpsertCellsAsync_ExceedsMaxStorage_WritesNothingAndReturnsFalse()
+    public async Task TryUpsertCellsAsync_ExceedsMaxStorage_WritesNothingAndReturnsNull()
     {
         // Arrange
 
@@ -124,7 +177,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeFalse();
+        applied.Should().BeNull();
         AmberContext.SyncCells.Should().BeEmpty();
     }
 
@@ -152,13 +205,13 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Id.Column.Should().Be(SyncCell.DeletedColumn);
     }
 
     [TestMethod]
-    public async Task TryUpsertCellsAsync_OverwriteGrowsPastMaxStorage_KeepsOldCellAndReturnsFalse()
+    public async Task TryUpsertCellsAsync_OverwriteGrowsPastMaxStorage_KeepsOldCellAndReturnsNull()
     {
         // Arrange
 
@@ -181,7 +234,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeFalse();
+        applied.Should().BeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Value.Should().BeEquivalentTo("old"u8.ToArray());
     }
@@ -293,7 +346,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Id.Column.Should().Be(SyncCell.DeletedColumn);
     }
@@ -322,7 +375,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.Single();
         stored.Id.Column.Should().Be(SyncCell.DeletedColumn);
     }
@@ -346,7 +399,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         AmberContext
             .SyncCells.Select(c => c.Column)
             .Should()
@@ -379,7 +432,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeTrue();
+        applied.Should().NotBeNull();
         var stored = AmberContext.SyncCells.OrderBy(c => c.ServerSeq).ToList();
         stored.Select(c => c.Column).Should().Equal(SyncCell.DeletedColumn, "title");
         stored[1].Value.Should().BeEquivalentTo("new title"u8.ToArray());
@@ -475,7 +528,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
 
         // Assert
 
-        applied.Should().BeFalse();
+        applied.Should().BeNull();
         var state = AmberContext.UserSyncStates.AsNoTracking().Single();
         state.LastServerSeq.Should().Be(1);
         state.UsedStorageInBytes.Should().Be(cell.SizeInBytes);

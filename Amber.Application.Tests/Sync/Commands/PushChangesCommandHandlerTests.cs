@@ -3,6 +3,7 @@ using Amber.Application.Sync.Dto;
 using Amber.Domain.Sync.Configurations;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Sync.Repositories;
+using Amber.Domain.Sync.ValueObjects;
 
 namespace Amber.Application.Tests.Sync.Commands;
 
@@ -15,14 +16,14 @@ public class PushChangesCommandHandlerTests
     private static readonly Guid UserId = Guid.NewGuid();
 
     [TestMethod]
-    public async Task HandleAsync_RepositoryAcceptsBatch_CompletesSuccessfully()
+    public async Task HandleAsync_RepositoryAcceptsBatch_ReturnsServerSeqsItWrote()
     {
         // Arrange
 
         _syncCellRepository = Substitute.For<ISyncCellRepository>();
         _syncCellRepository
             .TryUpsertCellsAsync(UserId, Arg.Any<IList<SyncCell>>(), Arg.Any<long>())
-            .Returns(true);
+            .Returns(new PushedServerSeqs(4, 5));
         _handler = CreateHandler(maxStoragePerUserInBytes: 100);
 
         var dto = new CellChangeDto(
@@ -35,10 +36,13 @@ public class PushChangesCommandHandlerTests
         );
         var command = new PushChangesCommand([dto], UserId);
 
-        // Act & Assert
+        // Act
 
-        await _handler.HandleAsync(command);
+        var actual = await _handler.HandleAsync(command);
 
+        // Assert
+
+        actual.Should().Be(new PushedChangesDto(4, 5));
         await _syncCellRepository
             .Received(1)
             .TryUpsertCellsAsync(
@@ -61,7 +65,7 @@ public class PushChangesCommandHandlerTests
         _syncCellRepository = Substitute.For<ISyncCellRepository>();
         _syncCellRepository
             .TryUpsertCellsAsync(UserId, Arg.Any<IList<SyncCell>>(), Arg.Any<long>())
-            .Returns(false);
+            .Returns((PushedServerSeqs?)null);
         _handler = CreateHandler(maxStoragePerUserInBytes: 1);
 
         var dto = new CellChangeDto(
@@ -89,7 +93,7 @@ public class PushChangesCommandHandlerTests
         _syncCellRepository = Substitute.For<ISyncCellRepository>();
         _syncCellRepository
             .TryUpsertCellsAsync(UserId, Arg.Any<IList<SyncCell>>(), Arg.Any<long>())
-            .Returns(true);
+            .Returns(new PushedServerSeqs(4, 5));
         _handler = CreateHandler(maxStoragePerUserInBytes: 100);
 
         var command = new PushChangesCommand([], UserId);
