@@ -71,7 +71,7 @@ public class UpdatePasswordCommandHandlerTests : RepositoryTestBase
         // Assert
 
         var updatedUser = await _userRepository.GetUserByUsernameAsync(new Username("test-user"));
-        BC.Verify("newPassword123", updatedUser.Password.Value).Should().BeTrue();
+        BC.Verify("newPassword123", updatedUser.Password!.Value).Should().BeTrue();
         updatedUser.SignOutDate.Should().BeWithin(10.Seconds()).Before(DateTime.UtcNow);
     }
 }

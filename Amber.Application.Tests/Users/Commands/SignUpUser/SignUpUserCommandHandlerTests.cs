@@ -94,6 +94,6 @@ public class SignUpUserCommandHandlerTests : RepositoryTestBase
         // Assert
 
         var user = await _userRepository.GetUserByUsernameAsync(new Username("test-user"));
-        BC.Verify(password, user.Password.Value).Should().BeTrue();
+        BC.Verify(password, user.Password!.Value).Should().BeTrue();
     }
 }

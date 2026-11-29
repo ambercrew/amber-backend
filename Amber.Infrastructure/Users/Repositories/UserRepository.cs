@@ -51,7 +51,9 @@ public class UserRepository(AmberContext amberContext)
         var usersWithNoSyncCells =
             from user in AmberContext.Users
             where user.RegistrationDate < cutoffDate
+#pragma warning disable VSTHRD103 // Translated to SQL NOT EXISTS, so it never blocks.
             where !AmberContext.SyncCells.Any(syncCell => syncCell.UserId == user.Id)
+#pragma warning restore VSTHRD103
             select user.Id;
 
         return await usersWithSyncCells.Concat(usersWithNoSyncCells).ToListAsync(cancellationToken);
