@@ -16,5 +16,24 @@ services:
       timeout: 5s
       retries: 5
 
+  # S3-compatible storage standing in for Hetzner; appsettings.Development.json points at it.
+  storage:
+    image: chrislusf/seaweedfs:4.57
+    restart: unless-stopped
+    environment:
+      AWS_ACCESS_KEY_ID: amber-local
+      AWS_SECRET_ACCESS_KEY: amber-local-secret
+      S3_BUCKET: amber-blobs
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - amber-local-storage-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
 volumes:
   amber-local-db-data:
+  amber-local-storage-data:

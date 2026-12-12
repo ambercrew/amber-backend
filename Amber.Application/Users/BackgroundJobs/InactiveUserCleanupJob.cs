@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Amber.Application.Users.Commands.DeleteUser;
 using Amber.Domain.Users.Repositories;
+using Amber.Domain.Users.ValueObjects;
 using LiteBus.Commands.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -44,22 +45,27 @@ public class InactiveUserCleanupJob(
 
             var cutoffDate = DateTime.UtcNow - InactivityThreshold;
 
-            await using var scope = scopeFactory.CreateAsyncScope();
-
-            var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
-            var inactiveUsers = await userRepository.GetInactiveUsersAsync(
-                cutoffDate,
-                cancellationToken
-            );
+            IList<UserId> inactiveUsers;
+            await using (var scope = scopeFactory.CreateAsyncScope())
+            {
+                var userRepository = scope.ServiceProvider.GetRequiredService<IUserRepository>();
+                inactiveUsers = await userRepository.GetInactiveUsersAsync(
+                    cutoffDate,
+                    cancellationToken
+                );
+            }
 
             logger.LogInformation("Found {Count} inactive user(s) to delete.", inactiveUsers.Count);
-
-            var commandMediator = scope.ServiceProvider.GetRequiredService<ICommandMediator>();
 
             foreach (var userId in inactiveUsers)
             {
                 try
                 {
+                    // A scope per user, so the context doesn't keep every deleted user tracked and
+                    // slow down each save after it.
+                    await using var scope = scopeFactory.CreateAsyncScope();
+                    var commandMediator =
+                        scope.ServiceProvider.GetRequiredService<ICommandMediator>();
                     await commandMediator.SendAsync(
                         new DeleteUserCommand(userId),
                         cancellationToken

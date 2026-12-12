@@ -2,6 +2,7 @@ using Amber.Application.Users.Commands.DeleteUser;
 using Amber.Application.Users.Commands.UpdateUserInformation;
 using Amber.Application.Users.Dto;
 using Amber.Application.Users.Queries.GetUserByUsername;
+using Amber.Application.Users.Queries.GetUserStorage;
 using Amber.WebApi.Extensions;
 using LiteBus.Commands.Abstractions;
 using LiteBus.Queries.Abstractions;
@@ -26,6 +27,14 @@ public class UserController(IQueryMediator queryMediator, ICommandMediator comma
         return Ok(dto);
     }
 
+    [HttpGet("storage")]
+    [ProducesResponseType<UserStorageDto>(StatusCodes.Status200OK)]
+    public async Task<UserStorageDto> GetStorageAsync(CancellationToken cancellationToken) =>
+        await queryMediator.QueryAsync(
+            new GetUserStorageQuery(this.GetSignedInUserId()),
+            cancellationToken
+        );
+
     [HttpPatch]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateUserInformationAsync(UpdateUserInformationDto dto)
@@ -37,10 +46,12 @@ public class UserController(IQueryMediator queryMediator, ICommandMediator comma
     [HttpDelete]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> DeleteUserAsync()
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> DeleteUserAsync(CancellationToken cancellationToken)
     {
         var userId = this.GetSignedInUserId();
-        await commandMediator.SendAsync(new DeleteUserCommand(userId));
+        await commandMediator.SendAsync(new DeleteUserCommand(userId), cancellationToken);
 
         return Ok();
     }

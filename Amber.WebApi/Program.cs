@@ -1,15 +1,25 @@
 using System.Text;
 using System.Threading.RateLimiting;
+using Amazon.Runtime;
+using Amazon.S3;
+using Amber.Application.Blobs.BackgroundJobs;
+using Amber.Application.Blobs.Commands;
+using Amber.Application.Blobs.Commands.CompleteBlobUpload;
+using Amber.Application.Blobs.Commands.StartBlobUpload;
+using Amber.Application.Blobs.Configurations;
+using Amber.Application.Blobs.Services;
 using Amber.Application.Services;
 using Amber.Application.Sync.BackgroundJobs;
 using Amber.Application.Sync.Commands;
 using Amber.Application.Users.BackgroundJobs;
+using Amber.Application.Users.Commands;
 using Amber.Application.Users.Commands.RefreshUserSession;
 using Amber.Application.Users.Queries.GetUserByUsername;
 using Amber.Domain.Common.Interfaces;
 using Amber.Domain.Sync.Configurations;
 using Amber.Domain.Users.Configurations;
 using Amber.Domain.Users.ValueObjects;
+using Amber.Infrastructure.Blobs.Configurations;
 using Amber.Infrastructure.Database;
 using Amber.Infrastructure.Users.Configurations;
 using Amber.WebApi;
@@ -35,6 +45,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Npgsql;
 using MinDataRate = Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -192,8 +203,14 @@ builder
 
 builder.Services.AddDbContextPool<AmberContext>(options =>
 {
-    var connectionString = builder.Configuration.GetConnectionString("Database");
-    options.UseNpgsql(connectionString);
+    var connectionString = new NpgsqlConnectionStringBuilder(
+        builder.Configuration.GetConnectionString("Database")
+    );
+    // A backstop: PostgreSQL rolls back a transaction left waiting this long and frees its
+    // connection, so a hung call inside one can't hold a pooled connection and the rows it locked.
+    connectionString.Options =
+        $"{connectionString.Options} -c idle_in_transaction_session_timeout=2min".Trim();
+    options.UseNpgsql(connectionString.ConnectionString);
     // Better exceptions: https://www.nuget.org/packages/EntityFrameworkCore.Exceptions.PostgreSQL
     options.UseExceptionProcessor();
 });
@@ -209,6 +226,7 @@ builder.Services.AddSingleton<AsyncKeyedLocker<Username>>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHostedService<InactiveUserCleanupJob>();
 builder.Services.AddHostedService<SyncStorageMetricsJob>();
+builder.Services.AddHostedService<BlobCleanupJob>();
 
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidOperationException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<UnauthorizedException>>();
@@ -218,11 +236,49 @@ builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidRefreshToken
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<ConcurrentRefreshException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<ClientUpgradeRequiredException>>();
 builder.Services.AddExceptionHandler<DefaultExceptionHandler<InvalidProtocolBufferException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobNotFoundException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<UserNotFoundException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobUsageLimitExceededException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobTooLargeException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobUploadConflictException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobUploadIncompleteException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobUploadExpiredException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobUploadCompletingException>>();
+builder.Services.AddExceptionHandler<DefaultExceptionHandler<BlobStorageUnavailableException>>();
 
 var syncConfigurations = builder
     .Configuration.GetSection("SyncConfigurations")
     .Get<SyncConfiguration>()!;
 builder.Services.AddSingleton(syncConfigurations);
+
+var blobConfiguration = builder
+    .Configuration.GetSection("SyncConfigurations:Blobs")
+    .Get<BlobConfiguration>()!;
+builder.Services.AddSingleton(blobConfiguration);
+
+var objectStorageConfiguration = builder
+    .Configuration.GetSection("ObjectStorage")
+    .Get<ObjectStorageConfiguration>()!;
+builder.Services.AddSingleton(objectStorageConfiguration);
+
+// One client for the app's lifetime: it pools connections and is thread-safe.
+builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(
+    new BasicAWSCredentials(
+        objectStorageConfiguration.AccessKey,
+        objectStorageConfiguration.SecretKey
+    ),
+    new AmazonS3Config
+    {
+        ServiceURL = objectStorageConfiguration.ServiceUrl,
+        AuthenticationRegion = objectStorageConfiguration.Region,
+        ForcePathStyle = objectStorageConfiguration.ForcePathStyle,
+        // Non-AWS providers reject the SDK's default checksum headers, presigned part uploads included.
+        RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,
+        ResponseChecksumValidation = ResponseChecksumValidation.WHEN_REQUIRED,
+        Timeout = TimeSpan.FromSeconds(objectStorageConfiguration.RequestTimeoutInSeconds),
+        MaxErrorRetry = objectStorageConfiguration.MaxRetries,
+    }
+));
 
 var userSessionConfiguration = builder
     .Configuration.GetSection("UserSessions")

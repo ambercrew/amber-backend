@@ -83,11 +83,14 @@ public class UserControllerTests
 
         // Act
 
-        var actual = (IStatusCodeActionResult)await _controller.DeleteUserAsync();
+        var actual = (IStatusCodeActionResult)
+            await _controller.DeleteUserAsync(CancellationToken.None);
 
         // Assert
 
         actual.StatusCode.Should().Be(StatusCodes.Status200OK);
-        await _commandMediator.Received().SendAsync(new DeleteUserCommand(userId));
+        await _commandMediator
+            .Received()
+            .SendAsync(new DeleteUserCommand(userId), CancellationToken.None);
     }
 }

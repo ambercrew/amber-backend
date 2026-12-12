@@ -34,6 +34,13 @@ services:
       Jwt__SecretKey: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
       GoogleAuth__ClientId: ${GOOGLE_AUTH_CLIENT_ID:?GOOGLE_AUTH_CLIENT_ID is required}
 
+      # Blob storage (Hetzner Object Storage)
+      ObjectStorage__ServiceUrl: ${OBJECT_STORAGE_SERVICE_URL:?OBJECT_STORAGE_SERVICE_URL is required}
+      ObjectStorage__Region: ${OBJECT_STORAGE_REGION:?OBJECT_STORAGE_REGION is required}
+      ObjectStorage__BucketName: ${OBJECT_STORAGE_BUCKET:?OBJECT_STORAGE_BUCKET is required}
+      ObjectStorage__AccessKey: ${OBJECT_STORAGE_ACCESS_KEY:?OBJECT_STORAGE_ACCESS_KEY is required}
+      ObjectStorage__SecretKey: ${OBJECT_STORAGE_SECRET_KEY:?OBJECT_STORAGE_SECRET_KEY is required}
+
       # Lettermint
       Lettermint__ApiKey: ${LETTERMINT_API_KEY:-}
 

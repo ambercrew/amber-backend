@@ -26,8 +26,8 @@ out in order; it never interprets their values. Conflicts resolve last-write-win
   `Hlc.IsAfter`, which goes part by part, never by string comparison or in SQL.
 - `ServerSeq` is per user, strictly increasing and the pull cursor; `(UserId, ServerSeq)` is
   unique. It advances only when a cell is actually written.
-- `UserSyncState` (one row per user) holds `LastServerSeq` and `UsedStorageInBytes`. Both must
-  change in the same transaction as the cells they describe.
+- `UserSyncState` (one row per user) holds `LastServerSeq`, `UsedStorageInBytes` and
+  `LastWrittenAt`. All must change in the same transaction as the cells they describe.
 
 ## Push (`SyncCellRepository.TryUpsertCellsAsync`)
 
@@ -42,7 +42,7 @@ One transaction, in this order:
    after its row's tombstone. A new tombstone also drops the row's older stored cells, so a deleted
    row's payloads (a whole PDF, say) aren't kept and re-sent to every device.
 5. **Check storage** before writing anything: a push that would grow the user past
-   `SyncConfiguration.MaxStoragePerUserInBytes` returns `null` (→ `InsufficientStorageException`,
+   `SyncConfiguration.MaxSyncCellsStoragePerUserInBytes` returns `null` (→ `InsufficientStorageException`,
    507). A push that doesn't grow storage always goes through, even for a user over the limit.
 6. **Write** with consecutive `ServerSeq`s, update the counters, one `SaveChangesAsync`, commit, then
    detach everything so a later push on the same context can attach its own instances.
@@ -55,7 +55,11 @@ this method, a second save in it) breaks the client's skip.
 
 `GetCellsAfterServerSeqAsync` returns up to `SyncConfiguration.SyncCellsPageSize` cells with
 `ServerSeq > sinceServerSeq`, ordered by it. `HasMore` is "the page is full", so a client may make
-one extra empty request; `NextServerSeq` is the last cell's seq.
+one extra empty request; `NextServerSeq` is the last cell's seq. Every page is a request against the
+global rate limit, so a small page makes a new device's first sync slow. Pages are limited by count
+only, not bytes: large content belongs in blobs. A file's size decides for good, as its content never
+changes: from `BlobConfiguration.MinBlobSizeInBytes` (64 KB, what object storage bills at least) it's
+a blob, and the server refuses smaller ones, which sync as cells.
 
 ## Rules
 
@@ -67,11 +71,16 @@ one extra empty request; `NextServerSeq` is the last cell's seq.
 - **Storage accounting:** `SyncCell.ComputeSize` estimates every stored field, and
   `UsedStorageInBytes` is the running sum. Changing `ComputeSize` makes existing counters wrong,
   so it needs a migration that recomputes them.
+- **Shown to users** as "Notes & cards" (cells) next to "Files" (blobs), each with its own limit:
+  `GET /user/storage` (`GetUserStorageQuery`) returns both. Only text users read (error messages, the
+  app, the terms) uses those words, as "storage for notes and cards" and "storage for files" in
+  messages; code, settings and the API say sync cells and blobs.
 - **Memory:** a push can be up to `Constants.Sync.MaxPushRequestBytes` (64 MiB, above the app's
   30 MiB batch cap). `PushAsync` parses straight from the buffered body and keeps neither it nor
   the parsed batch alive across the command's `await`; keep it that way.
-- **`WrittenAt`** is what `InactiveUserCleanupJob` reads to find inactive users, so every write
-  must set it.
+- **`UserSyncState.LastWrittenAt`** is what `InactiveUserCleanupJob` reads to find the users it
+  deletes, so every write must set it (`ApplyPush`), to the cells' `WrittenAt`. Null means never
+  synced, and the registration date counts instead.
 - `SyncStorageMetricsJob` publishes the total stored bytes as `amber.sync.storage.used` (meter
   `Amber.Sync`); `ops/alerts.md` builds alerts on it.
 

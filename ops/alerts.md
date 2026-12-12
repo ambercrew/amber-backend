@@ -47,7 +47,7 @@ Alert when the value is **> 5 in 15m**. Severity: warning.
 sum(increase(http_server_request_duration_seconds_count{http_response_status_code="507"}[1h]))
 ```
 Alert when the value is **> 20 in 1h**. Severity: info. Either one client is retrying a push that can never fit, or
-`SyncConfigurations:MaxStoragePerUserInBytes` needs revisiting.
+`SyncConfigurations:MaxSyncCellsStoragePerUserInBytes` needs revisiting.
 
 ### Total stored bytes
 Size this to the database volume. For example, warn at 70% of a 50 GB disk:

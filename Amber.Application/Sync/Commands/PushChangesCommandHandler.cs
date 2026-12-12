@@ -29,14 +29,14 @@ public class PushChangesCommandHandler(
         var pushed = await syncCellRepository.TryUpsertCellsAsync(
             command.UserId,
             cells,
-            syncConfiguration.MaxStoragePerUserInBytes,
+            syncConfiguration.MaxSyncCellsStoragePerUserInBytes,
             cancellationToken
         );
 
         if (pushed is null)
         {
             throw new InsufficientStorageException(
-                "You have exceeded the maximum storage per user."
+                "Your storage for notes and cards is full. Delete some notes or cards to keep syncing."
             );
         }
 

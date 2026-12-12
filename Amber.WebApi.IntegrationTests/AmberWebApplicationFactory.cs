@@ -1,3 +1,4 @@
+using Amber.Application.Blobs.BackgroundJobs;
 using Amber.Application.Services;
 using Amber.Application.Sync.BackgroundJobs;
 using Amber.Application.Users.Services;
@@ -39,14 +40,16 @@ internal class AmberWebApplicationFactory(IReadOnlyDictionary<string, string?>? 
             services.RemoveAll<IRandomGenerator>();
             services.RemoveAll<IEmailService>();
 
-            // Its background query would share the single SQLite connection with requests, which
-            // Microsoft.Data.Sqlite doesn't allow.
-            services.Remove(
-                services.Single(d =>
-                    d.ServiceType == typeof(IHostedService)
-                    && d.ImplementationType == typeof(SyncStorageMetricsJob)
-                )
-            );
+            // Their background queries would share the single SQLite connection with requests,
+            // which Microsoft.Data.Sqlite doesn't allow.
+            foreach (var job in new[] { typeof(SyncStorageMetricsJob), typeof(BlobCleanupJob) })
+            {
+                services.Remove(
+                    services.Single(d =>
+                        d.ServiceType == typeof(IHostedService) && d.ImplementationType == job
+                    )
+                );
+            }
 
             services.AddSingleton<IEmailService>(Substitute.For<IEmailService>());
             services.AddSingleton<IRandomGenerator, TestRandomGenerator>();

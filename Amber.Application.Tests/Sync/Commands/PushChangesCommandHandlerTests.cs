@@ -113,6 +113,6 @@ public class PushChangesCommandHandlerTests
     private PushChangesCommandHandler CreateHandler(long maxStoragePerUserInBytes) =>
         new(
             _syncCellRepository,
-            new SyncConfiguration { MaxStoragePerUserInBytes = maxStoragePerUserInBytes }
+            new SyncConfiguration { MaxSyncCellsStoragePerUserInBytes = maxStoragePerUserInBytes }
         );
 }

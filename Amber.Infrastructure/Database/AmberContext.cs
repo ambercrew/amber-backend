@@ -1,3 +1,5 @@
+using Amber.Domain.Blobs.Entities;
+using Amber.Domain.Blobs.ValueObjects;
 using Amber.Domain.Common;
 using Amber.Domain.Sync.Entities;
 using Amber.Domain.Users.Entities;
@@ -14,6 +16,8 @@ public class AmberContext(DbContextOptions<AmberContext> options) : DbContext(op
     public DbSet<SyncCell> SyncCells { get; set; }
     public DbSet<UserSyncState> UserSyncStates { get; set; }
     public DbSet<UserSession> UserSessions { get; set; }
+    public DbSet<UserBlob> UserBlobs { get; set; }
+    public DbSet<UserBlobState> UserBlobStates { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -28,6 +32,7 @@ public class AmberContext(DbContextOptions<AmberContext> options) : DbContext(op
         configurationBuilder
             .Properties<UserSessionId>()
             .HaveConversion<EntityIdConverter<UserSessionId, Guid>>();
+        configurationBuilder.Properties<BlobId>().HaveConversion<EntityIdConverter<BlobId, Guid>>();
     }
 
     /// <summary>Stores an id as its bare value.</summary>

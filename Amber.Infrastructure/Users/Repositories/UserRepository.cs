@@ -42,20 +42,16 @@ public class UserRepository(AmberContext amberContext)
         CancellationToken cancellationToken = default
     )
     {
-        var usersWithSyncCells =
-            from syncCell in AmberContext.SyncCells
-            group syncCell by syncCell.UserId into g
-            where g.Max(c => c.WrittenAt) < cutoffDate
-            select g.Key;
-
-        var usersWithNoSyncCells =
+        // A user who has never synced counts from their registration.
+        var inactiveUsers =
             from user in AmberContext.Users
-            where user.RegistrationDate < cutoffDate
-#pragma warning disable VSTHRD103 // Translated to SQL NOT EXISTS, so it never blocks.
-            where !AmberContext.SyncCells.Any(syncCell => syncCell.UserId == user.Id)
-#pragma warning restore VSTHRD103
+            join syncState in AmberContext.UserSyncStates
+                on user.Id equals syncState.UserId
+                into syncStates
+            from syncState in syncStates.DefaultIfEmpty()
+            where (syncState.LastWrittenAt ?? user.RegistrationDate) < cutoffDate
             select user.Id;
 
-        return await usersWithSyncCells.Concat(usersWithNoSyncCells).ToListAsync(cancellationToken);
+        return await inactiveUsers.ToListAsync(cancellationToken);
     }
 }

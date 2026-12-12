@@ -62,7 +62,7 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithNoSyncCellsRegisteredBeforeCutoff_ReturnsUser()
+    public async Task GetInactiveUsersAsync_UserWithNoSyncStateRegisteredBeforeCutoff_ReturnsUser()
     {
         // Arrange
 
@@ -81,7 +81,7 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithNoSyncCellsRegisteredAfterCutoff_ReturnsEmpty()
+    public async Task GetInactiveUsersAsync_UserWithNoSyncStateRegisteredAfterCutoff_ReturnsEmpty()
     {
         // Arrange
 
@@ -100,7 +100,7 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithNoSyncCellsRegisteredExactlyAtCutoff_ReturnsEmpty()
+    public async Task GetInactiveUsersAsync_UserWithNoSyncStateRegisteredExactlyAtCutoff_ReturnsEmpty()
     {
         // Arrange
 
@@ -119,14 +119,14 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithSyncCellWrittenBeforeCutoff_ReturnsUser()
+    public async Task GetInactiveUsersAsync_UserLastPushedBeforeCutoff_ReturnsUser()
     {
         // Arrange
 
         var cutoffDate = DateTime.UtcNow;
         var user = UserTestUtils.CreateUser("user1");
         await _userRepository.AddAsync(user);
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(-1)));
+        await AmberContext.UserSyncStates.AddAsync(CreateSyncState(user, cutoffDate.AddDays(-1)));
         await _userRepository.SaveChangesAsync();
 
         // Act
@@ -139,14 +139,14 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithSyncCellWrittenAfterCutoff_ReturnsEmpty()
+    public async Task GetInactiveUsersAsync_UserLastPushedAfterCutoff_ReturnsEmpty()
     {
         // Arrange
 
         var cutoffDate = DateTime.UtcNow;
         var user = UserTestUtils.CreateUser("user1");
         await _userRepository.AddAsync(user);
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(1)));
+        await AmberContext.UserSyncStates.AddAsync(CreateSyncState(user, cutoffDate.AddDays(1)));
         await _userRepository.SaveChangesAsync();
 
         // Act
@@ -159,14 +159,14 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithSyncCellWrittenExactlyAtCutoff_ReturnsEmpty()
+    public async Task GetInactiveUsersAsync_UserLastPushedExactlyAtCutoff_ReturnsEmpty()
     {
         // Arrange
 
         var cutoffDate = DateTime.UtcNow;
         var user = UserTestUtils.CreateUser("user1");
         await _userRepository.AddAsync(user);
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate));
+        await AmberContext.UserSyncStates.AddAsync(CreateSyncState(user, cutoffDate));
         await _userRepository.SaveChangesAsync();
 
         // Act
@@ -179,15 +179,16 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithMultipleSyncCellsLatestBeforeCutoff_ReturnsUser()
+    public async Task GetInactiveUsersAsync_UserWithMultiplePushesLatestBeforeCutoff_ReturnsUser()
     {
         // Arrange
 
         var cutoffDate = DateTime.UtcNow;
         var user = UserTestUtils.CreateUser("user1");
         await _userRepository.AddAsync(user);
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(-3)));
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(-1)));
+        await AmberContext.UserSyncStates.AddAsync(
+            CreateSyncState(user, cutoffDate.AddDays(-3), cutoffDate.AddDays(-1))
+        );
         await _userRepository.SaveChangesAsync();
 
         // Act
@@ -200,15 +201,16 @@ public class UserRepositoryTests : RepositoryTestBase
     }
 
     [TestMethod]
-    public async Task GetInactiveUsersAsync_UserWithMultipleSyncCellsLatestAfterCutoff_ReturnsEmpty()
+    public async Task GetInactiveUsersAsync_UserWithMultiplePushesLatestAfterCutoff_ReturnsEmpty()
     {
         // Arrange
 
         var cutoffDate = DateTime.UtcNow;
         var user = UserTestUtils.CreateUser("user1");
         await _userRepository.AddAsync(user);
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(-1)));
-        await AmberContext.SyncCells.AddAsync(CreateSyncCell(user, cutoffDate.AddDays(1)));
+        await AmberContext.UserSyncStates.AddAsync(
+            CreateSyncState(user, cutoffDate.AddDays(-1), cutoffDate.AddDays(1))
+        );
         await _userRepository.SaveChangesAsync();
 
         // Act
@@ -229,8 +231,8 @@ public class UserRepositoryTests : RepositoryTestBase
 
         var inactiveUserWithSyncCell = UserTestUtils.CreateUser("inactive-synced");
         await _userRepository.AddAsync(inactiveUserWithSyncCell);
-        await AmberContext.SyncCells.AddAsync(
-            CreateSyncCell(inactiveUserWithSyncCell, cutoffDate.AddDays(-1))
+        await AmberContext.UserSyncStates.AddAsync(
+            CreateSyncState(inactiveUserWithSyncCell, cutoffDate.AddDays(-1))
         );
 
         var inactiveUserWithNoSyncCells = UserTestUtils.CreateUser(
@@ -241,8 +243,8 @@ public class UserRepositoryTests : RepositoryTestBase
 
         var activeUserWithRecentSync = UserTestUtils.CreateUser("active-synced");
         await _userRepository.AddAsync(activeUserWithRecentSync);
-        await AmberContext.SyncCells.AddAsync(
-            CreateSyncCell(activeUserWithRecentSync, cutoffDate.AddDays(1))
+        await AmberContext.UserSyncStates.AddAsync(
+            CreateSyncState(activeUserWithRecentSync, cutoffDate.AddDays(1))
         );
 
         var activeUserRecentlyRegistered = UserTestUtils.CreateUser(
@@ -264,9 +266,43 @@ public class UserRepositoryTests : RepositoryTestBase
         actual.Should().Contain(inactiveUserWithNoSyncCells.Id);
     }
 
+    [TestMethod]
+    public async Task GetInactiveUsersAsync_SyncStateWithoutWrites_UsesRegistrationDate()
+    {
+        // Arrange
+
+        var cutoffDate = DateTime.UtcNow;
+        var oldUser = UserTestUtils.CreateUser("old", registrationDate: cutoffDate.AddDays(-1));
+        var newUser = UserTestUtils.CreateUser("new", registrationDate: cutoffDate.AddDays(1));
+        await _userRepository.AddAsync(oldUser);
+        await _userRepository.AddAsync(newUser);
+        await AmberContext.UserSyncStates.AddAsync(CreateSyncState(oldUser));
+        await AmberContext.UserSyncStates.AddAsync(CreateSyncState(newUser));
+        await _userRepository.SaveChangesAsync();
+
+        // Act
+
+        var actual = await _userRepository.GetInactiveUsersAsync(cutoffDate);
+
+        // Assert
+
+        actual.Should().Equal(oldUser.Id);
+    }
+
+    private static UserSyncState CreateSyncState(User user, params DateTime[] pushedAt)
+    {
+        var state = new UserSyncState(user.Id);
+        foreach (var writtenAt in pushedAt)
+        {
+            state.ApplyPush(state.LastServerSeq + 1, 0, writtenAt);
+        }
+
+        return state;
+    }
+
     private static long _nextServerSeq;
 
-    private static SyncCell CreateSyncCell(User user, DateTime? writtenAt = null) =>
+    private static SyncCell CreateSyncCell(User user) =>
         new(
             new SyncCellId(user.Id, "notes", Guid.NewGuid().ToString(), "title"),
             [],
@@ -276,6 +312,6 @@ public class UserRepositoryTests : RepositoryTestBase
         {
             // Unique per user, as the (UserId, ServerSeq) index requires.
             ServerSeq = Interlocked.Increment(ref _nextServerSeq),
-            WrittenAt = writtenAt ?? DateTime.UtcNow,
+            WrittenAt = DateTime.UtcNow,
         };
 }

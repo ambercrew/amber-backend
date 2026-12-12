@@ -8,6 +8,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 # Build
 dotnet build
 
+# Start local PostgreSQL and S3-compatible storage (SeaweedFS, standing in for Hetzner).
+# S3BlobStorageServiceTests run against that storage, and are skipped when it's down.
+docker compose -f docker-compose.local.yml up -d
+
 # Run (watch mode)
 dotnet watch --project ./Amber.WebApi
 
@@ -79,7 +83,7 @@ Queries return a result via `IQuery<TResult>` and `IQueryHandler<TQuery, TResult
 
 **IDs** are per-entity `readonly record struct`s implementing `IEntityId<TSelf, TValue>` (`Amber.Domain/Common/IEntityId.cs`), never a bare `Guid`: `UserId`, `UserSessionId`, including foreign keys like `UserSession.UserId`. Create new ones with `UserId.New()`. A new ID type copies `UserId.cs` (keeping its `[JsonConverter]` attribute, so the API sends the bare value) and gets one `HaveConversion` line in `AmberContext.ConfigureConventions`; Swagger maps every Guid-backed ID to a uuid string automatically. Unwrap with `.Value` only at the edges (raw SQL parameters, claim parsing, format strings).
 
-**Repositories** implement `IRepository` (marker interface) and extend `UnitOfWorkRepositoryBase`, which provides `SaveChangesAsync()`. All `IRepository` implementations are auto-registered as Scoped via `AddAllImplementationsForInterface()`. Same pattern applies to `IDomainService` and `IApplicationService`.
+**Repositories** implement `IRepository` (marker interface) and extend `UnitOfWorkRepositoryBase`, which provides `SaveChangesAsync()`. The exception is `UserBlobRepository`, which saves only inside `RunLockedAsync`, under the user's lock. All `IRepository` implementations are auto-registered as Scoped via `AddAllImplementationsForInterface()`. Same pattern applies to `IDomainService` and `IApplicationService`.
 
 ## Testing
 
@@ -126,4 +130,4 @@ A sign-in starts a `UserSession`: a 15-minute access token carrying a `session_i
 
 ## Sync
 
-Cell-level, offline-first sync with the desktop app: `SyncCell`s keyed by `(UserId, Table, RowId, Column)`, resolved last-write-wins by `Hlc` (compared part by part with `Hlc.IsAfter`, never as strings). `SyncController` (`POST /push`, `GET /pull`, protobuf, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`. Each push locks the user's `UserSyncState` row, applies the cells and the user's counters in one transaction, enforces `SyncConfiguration.MaxStoragePerUserInBytes`, and returns the unbroken run of `ServerSeq`s it wrote. Load the `cloud-sync` skill before changing it; its wire format is shared with the desktop app.
+Cell-level, offline-first sync with the desktop app: `SyncCell`s keyed by `(UserId, Table, RowId, Column)`, resolved last-write-wins by `Hlc` (compared part by part with `Hlc.IsAfter`, never as strings). `SyncController` (`POST /push`, `GET /pull`, protobuf, user always from `GetSignedInUserId()`) → `PushChangesCommand`/`PullChangesQuery` → `ISyncCellRepository`. Each push locks the user's `UserSyncState` row, applies the cells and the user's counters in one transaction, enforces `SyncConfiguration.MaxSyncCellsStoragePerUserInBytes`, and returns the unbroken run of `ServerSeq`s it wrote. Load the `cloud-sync` skill before changing it; its wire format is shared with the desktop app.
