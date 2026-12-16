@@ -20,7 +20,7 @@ RUN dotnet publish Amber.WebApi/Amber.WebApi.csproj \
     -c $BUILD_CONFIGURATION \
     -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 
 # Without it the following error is produced:
 # Error: libgssapi_krb5.so.2: cannot open shared object file: No such file or directory
