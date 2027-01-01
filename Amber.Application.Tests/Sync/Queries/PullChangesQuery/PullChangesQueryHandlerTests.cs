@@ -18,16 +18,21 @@ public class PullChangesQueryHandlerTests
     public void Initialize()
     {
         _syncCellRepository = Substitute.For<ISyncCellRepository>();
-        _handler = new(_syncCellRepository, new SyncConfiguration { SyncCellsPageSize = 2 });
+        _handler = new(
+            _syncCellRepository,
+            new SyncConfiguration { SyncCellsPageSize = 2, MaxSyncCellsPageSizeInBytes = 1000 }
+        );
     }
 
     [TestMethod]
-    public async Task HandleAsync_FullPage_ReturnsHasMoreTrueAndLastCellsServerSeq()
+    public async Task HandleAsync_PageWithMoreAfterIt_ReturnsHasMoreTrueAndLastCellsServerSeq()
     {
         // Arrange
 
         List<SyncCell> cells = [CreateCell(1), CreateCell(2)];
-        _syncCellRepository.GetCellsAfterServerSeqAsync(UserId, 0, 2).Returns(cells);
+        _syncCellRepository
+            .GetCellsAfterServerSeqAsync(UserId, 0, 2, 1000)
+            .Returns(new SyncCellsPage(cells, HasMore: true));
 
         var query = new Application.Sync.Queries.PullChangesQuery.PullChangesQuery(0, UserId);
 
@@ -43,12 +48,14 @@ public class PullChangesQueryHandlerTests
     }
 
     [TestMethod]
-    public async Task HandleAsync_LessThanFullPage_ReturnsHasMoreFalse()
+    public async Task HandleAsync_LastPage_ReturnsHasMoreFalse()
     {
         // Arrange
 
         List<SyncCell> cells = [CreateCell(1)];
-        _syncCellRepository.GetCellsAfterServerSeqAsync(UserId, 0, 2).Returns(cells);
+        _syncCellRepository
+            .GetCellsAfterServerSeqAsync(UserId, 0, 2, 1000)
+            .Returns(new SyncCellsPage(cells, HasMore: false));
 
         var query = new Application.Sync.Queries.PullChangesQuery.PullChangesQuery(0, UserId);
 
@@ -68,7 +75,9 @@ public class PullChangesQueryHandlerTests
     {
         // Arrange
 
-        _syncCellRepository.GetCellsAfterServerSeqAsync(UserId, 5, 2).Returns([]);
+        _syncCellRepository
+            .GetCellsAfterServerSeqAsync(UserId, 5, 2, 1000)
+            .Returns(new SyncCellsPage([], HasMore: false));
 
         var query = new Application.Sync.Queries.PullChangesQuery.PullChangesQuery(5, UserId);
 

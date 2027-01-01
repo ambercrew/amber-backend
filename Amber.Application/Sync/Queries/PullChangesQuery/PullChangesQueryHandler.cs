@@ -15,12 +15,11 @@ public class PullChangesQueryHandler(
         CancellationToken cancellationToken = default
     )
     {
-        var pageSize = syncConfiguration.SyncCellsPageSize;
-
-        var cells = await syncCellRepository.GetCellsAfterServerSeqAsync(
+        var (cells, hasMore) = await syncCellRepository.GetCellsAfterServerSeqAsync(
             query.UserId,
             query.SinceServerSeq,
-            pageSize,
+            syncConfiguration.SyncCellsPageSize,
+            syncConfiguration.MaxSyncCellsPageSizeInBytes,
             cancellationToken
         );
 
@@ -36,7 +35,6 @@ public class PullChangesQueryHandler(
             .ToList();
 
         var nextServerSeq = cells.Count > 0 ? cells[^1].ServerSeq : query.SinceServerSeq;
-        var hasMore = cells.Count == pageSize;
 
         return new PullChangesPageDto(cellDtos, nextServerSeq, hasMore);
     }

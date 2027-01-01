@@ -312,14 +312,119 @@ public class SyncCellRepositoryTests : RepositoryTestBase
         var actual = await _syncCellRepository.GetCellsAfterServerSeqAsync(
             _userId,
             sinceServerSeq: 1,
-            pageSize: 10
+            pageSize: 10,
+            maxPageSizeInBytes: long.MaxValue
         );
 
         // Assert
 
-        actual.Should().HaveCount(2);
-        actual[0].Id.RowId.Should().Be("row-2");
-        actual[1].Id.RowId.Should().Be("row-3");
+        actual.Cells.Select(c => c.RowId).Should().Equal("row-2", "row-3");
+        actual.HasMore.Should().BeFalse();
+    }
+
+    [TestMethod]
+    [DataRow(2, true)]
+    [DataRow(3, false)]
+    public async Task GetCellsAfterServerSeqAsync_PageSizeReached_HasMoreOnlyIfCellsFollow(
+        int pageSize,
+        bool expectedHasMore
+    )
+    {
+        // Arrange
+
+        await PushCellsAsync("a", "b", "c");
+
+        // Act
+
+        var actual = await _syncCellRepository.GetCellsAfterServerSeqAsync(
+            _userId,
+            sinceServerSeq: 0,
+            pageSize,
+            maxPageSizeInBytes: long.MaxValue
+        );
+
+        // Assert
+
+        actual.Cells.Should().HaveCount(pageSize);
+        actual.HasMore.Should().Be(expectedHasMore);
+    }
+
+    [TestMethod]
+    [DataRow(0, 2)]
+    [DataRow(-1, 1)]
+    public async Task GetCellsAfterServerSeqAsync_ByteLimitAroundTwoCells_ReturnsOnlyCellsThatFit(
+        int bytesOverTwoCells,
+        int expectedCount
+    )
+    {
+        // Arrange
+
+        var cells = await PushCellsAsync("a", "b", "c");
+        var limit = cells[0].SizeInBytes + cells[1].SizeInBytes + bytesOverTwoCells;
+
+        // Act
+
+        var actual = await _syncCellRepository.GetCellsAfterServerSeqAsync(
+            _userId,
+            sinceServerSeq: 0,
+            pageSize: 10,
+            maxPageSizeInBytes: limit
+        );
+
+        // Assert
+
+        actual.Cells.Should().HaveCount(expectedCount);
+        actual.HasMore.Should().BeTrue();
+    }
+
+    [TestMethod]
+    public async Task GetCellsAfterServerSeqAsync_EveryCellAboveByteLimit_ReturnsThemOnePerPage()
+    {
+        // Arrange
+
+        await PushCellsAsync("a", "b", "c");
+
+        // Act
+
+        var pages = new List<SyncCellsPage>();
+        do
+        {
+            pages.Add(
+                await _syncCellRepository.GetCellsAfterServerSeqAsync(
+                    _userId,
+                    sinceServerSeq: pages.Count == 0 ? 0 : pages[^1].Cells[^1].ServerSeq,
+                    pageSize: 10,
+                    maxPageSizeInBytes: 1
+                )
+            );
+        } while (pages[^1].HasMore && pages.Count < 10);
+
+        // Assert
+
+        pages.Should().AllSatisfy(p => p.Cells.Should().ContainSingle());
+        pages.Select(p => p.Cells[0].RowId).Should().Equal("row-1", "row-2", "row-3");
+    }
+
+    [TestMethod]
+    public async Task GetCellsAfterServerSeqAsync_NoCellsAfterServerSeq_ReturnsEmptyLastPage()
+    {
+        // Arrange
+
+        await PushCellsAsync("a");
+
+        // Act
+
+        var actual = await _syncCellRepository.GetCellsAfterServerSeqAsync(
+            _userId,
+            sinceServerSeq: 1,
+            pageSize: 10,
+            maxPageSizeInBytes: long.MaxValue
+        );
+
+        // Assert
+
+        actual.Cells.Should().BeEmpty();
+        actual.HasMore.Should().BeFalse();
     }
 
     [TestMethod]
@@ -534,6 +639,20 @@ public class SyncCellRepositoryTests : RepositoryTestBase
         var state = AmberContext.UserSyncStates.AsNoTracking().Single();
         state.LastServerSeq.Should().Be(1);
         state.UsedStorageInBytes.Should().Be(cell.SizeInBytes);
+    }
+
+    /// <summary>Pushes one cell per value, as row-1, row-2 and so on.</summary>
+    private async Task<List<SyncCell>> PushCellsAsync(params string[] values)
+    {
+        var cells = values
+            .Select((v, i) => CreateCell($"row-{i + 1}", "000000000000001-00000001-device1", v))
+            .ToList();
+        await _syncCellRepository.TryUpsertCellsAsync(
+            _userId,
+            [.. cells],
+            maxStoragePerUserInBytes: long.MaxValue
+        );
+        return cells;
     }
 
     private SyncCell CreateCell(string rowId, string hlc, string value, string column = "title") =>

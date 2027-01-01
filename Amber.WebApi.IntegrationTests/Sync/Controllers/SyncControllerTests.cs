@@ -141,6 +141,64 @@ public class SyncControllerTests : IntegrationTestBase
     }
 
     [TestMethod]
+    public async Task Pull_CellsAbovePageByteLimit_ReturnsThemAllOverSeveralPages()
+    {
+        // Arrange
+
+        var authenticatedHttpClient = await AuthenticatedHttpClient.CreateAsync(
+            HttpClient,
+            verifyEmail: true
+        );
+        await authenticatedHttpClient.SignInAsync();
+
+        // Three files of 3 MiB: two fit the configured 8 MiB page.
+        var batch = new ChangeBatch();
+        for (var i = 1; i <= 3; i++)
+        {
+            batch.Cells.Add(
+                new CellChange
+                {
+                    Tbl = "files",
+                    RowId = $"row-{i}",
+                    Col = "content",
+                    Value = ByteString.CopyFrom(new byte[3 * 1024 * 1024]),
+                    Hlc = "000000000000001-00000001-device1",
+                    DeviceId = "device1",
+                }
+            );
+        }
+
+        (
+            await authenticatedHttpClient.PostAsync(
+                "/api/v1/sync/push",
+                batch.ToByteArray(),
+                bodyType: BodyType.Protobuf
+            )
+        ).EnsureSuccessStatusCode();
+
+        // Act
+
+        var first = await PullAsync(0);
+        var second = await PullAsync(first.NextServerSeq);
+
+        // Assert
+
+        first.Cells.Select(c => c.RowId).Should().Equal("row-1", "row-2");
+        first.HasMore.Should().BeTrue();
+        second.Cells.Select(c => c.RowId).Should().Equal("row-3");
+        second.HasMore.Should().BeFalse();
+
+        async Task<PullResponse> PullAsync(long sinceServerSeq)
+        {
+            var response = await authenticatedHttpClient.GetAsync(
+                $"/api/v1/sync/pull?sinceServerSeq={sinceServerSeq}"
+            );
+            response.EnsureSuccessStatusCode();
+            return PullResponse.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync());
+        }
+    }
+
+    [TestMethod]
     public async Task Pull_AnotherUsersCells_ReturnsOnlyOwnCells()
     {
         // Arrange

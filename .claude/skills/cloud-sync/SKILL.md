@@ -53,9 +53,17 @@ this method, a second save in it) breaks the client's skip.
 
 ## Pull
 
-`GetCellsAfterServerSeqAsync` returns up to `SyncConfiguration.SyncCellsPageSize` cells with
-`ServerSeq > sinceServerSeq`, ordered by it. `HasMore` is "the page is full", so a client may make
-one extra empty request; `NextServerSeq` is the last cell's seq.
+`GetCellsAfterServerSeqAsync` returns the next cells with `ServerSeq > sinceServerSeq`, ordered by
+it, up to two limits:
+
+- `SyncConfiguration.SyncCellsPageSize` cells. Every page is a request against the global rate limit,
+  so a small page makes a new device's first sync slow.
+- `SyncConfiguration.MaxSyncCellsPageSizeInBytes`, as a cell can hold a whole file. A running
+  total in SQL picks the page, so values past the limit are never loaded. A page always has at least one cell, or a
+  cell above the limit would block the pull for good.
+
+Either limit can end a page, so `HasMore` comes from the repository, never from the page's count.
+`NextServerSeq` is the last cell's seq.
 
 ## Rules
 

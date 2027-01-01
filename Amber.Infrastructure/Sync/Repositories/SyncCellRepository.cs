@@ -214,38 +214,62 @@ public class SyncCellRepository(AmberContext amberContext)
 
     private record StoredCell(string Table, string RowId, string Column, Hlc Hlc, long SizeInBytes);
 
-    public async Task<IList<SyncCell>> GetCellsAfterServerSeqAsync(
+    public async Task<SyncCellsPage> GetCellsAfterServerSeqAsync(
         UserId userId,
         long sinceServerSeq,
         int pageSize,
+        long maxPageSizeInBytes,
         CancellationToken cancellationToken = default
     )
     {
-        return await AmberContext
-            .SyncCells.Where(c => c.UserId == userId && c.ServerSeq > sinceServerSeq)
+        // A running total picks the page in the database, so values past the limit are never loaded.
+        // Raw SQL because LINQ has no window functions. Only the first cell has nothing before it.
+        var cells = await AmberContext
+            .SyncCells.FromSql(
+                $"""
+                SELECT * FROM (
+                    SELECT *, SUM("SizeInBytes") OVER (ORDER BY "ServerSeq") AS total_size
+                    FROM sync_cells
+                    WHERE "UserId" = {userId.Value} AND "ServerSeq" > {sinceServerSeq}
+                    ORDER BY "ServerSeq"
+                    LIMIT {pageSize}
+                ) AS page
+                WHERE total_size <= {maxPageSizeInBytes} OR total_size = "SizeInBytes"
+                """
+            )
+            .AsNoTracking()
             .OrderBy(c => c.ServerSeq)
-            .Take(pageSize)
             .ToListAsync(cancellationToken);
+
+        if (cells.Count == 0)
+        {
+            return new SyncCellsPage(cells, HasMore: false);
+        }
+
+        var lastServerSeq = cells[^1].ServerSeq;
+        var hasMore = await AmberContext.SyncCells.AnyAsync(
+            c => c.UserId == userId && c.ServerSeq > lastServerSeq,
+            cancellationToken
+        );
+
+        return new SyncCellsPage(cells, hasMore);
     }
 
-    public async Task<long> CalculateUserUsedStorageInBytesAsync(
+    public Task<long> CalculateUserUsedStorageInBytesAsync(
         UserId userId,
         CancellationToken cancellationToken = default
     )
     {
-        return await AmberContext
+        return AmberContext
             .UserSyncStates.Where(s => s.UserId == userId)
             .Select(s => s.UsedStorageInBytes)
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<long> CalculateTotalUsedStorageInBytesAsync(
+    public Task<long> CalculateTotalUsedStorageInBytesAsync(
         CancellationToken cancellationToken = default
     )
     {
-        return await AmberContext.UserSyncStates.SumAsync(
-            s => s.UsedStorageInBytes,
-            cancellationToken
-        );
+        return AmberContext.UserSyncStates.SumAsync(s => s.UsedStorageInBytes, cancellationToken);
     }
 }

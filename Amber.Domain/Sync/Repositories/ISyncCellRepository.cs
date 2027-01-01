@@ -24,10 +24,16 @@ public interface ISyncCellRepository : IUnitOfWorkRepository
         CancellationToken cancellationToken = default
     );
 
-    Task<IList<SyncCell>> GetCellsAfterServerSeqAsync(
+    /// <summary>
+    /// Returns the user's next cells after <paramref name="sinceServerSeq"/>, in order: at most
+    /// <paramref name="pageSize"/> of them and <paramref name="maxPageSizeInBytes"/> in total, but
+    /// always at least one if any are left, so a cell above the limit can't block the pull.
+    /// </summary>
+    Task<SyncCellsPage> GetCellsAfterServerSeqAsync(
         UserId userId,
         long sinceServerSeq,
         int pageSize,
+        long maxPageSizeInBytes,
         CancellationToken cancellationToken = default
     );
 
