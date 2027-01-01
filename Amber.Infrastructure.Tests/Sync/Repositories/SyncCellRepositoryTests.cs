@@ -503,6 +503,7 @@ public class SyncCellRepositoryTests : RepositoryTestBase
         var state = AmberContext.UserSyncStates.AsNoTracking().Single();
         state.UsedStorageInBytes.Should().Be(AmberContext.SyncCells.Sum(c => c.SizeInBytes));
         state.LastServerSeq.Should().Be(AmberContext.SyncCells.Max(c => c.ServerSeq));
+        state.LastWrittenAt.Should().Be(AmberContext.SyncCells.Max(c => c.WrittenAt));
     }
 
     [TestMethod]

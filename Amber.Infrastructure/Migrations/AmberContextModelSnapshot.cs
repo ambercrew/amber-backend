@@ -17,7 +17,7 @@ namespace Amber.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -60,8 +60,6 @@ namespace Amber.Infrastructure.Migrations
                     b.HasIndex("UserId", "ServerSeq")
                         .IsUnique();
 
-                    b.HasIndex("UserId", "WrittenAt");
-
                     b.ToTable("sync_cells", (string)null);
                 });
 
@@ -72,6 +70,9 @@ namespace Amber.Infrastructure.Migrations
 
                     b.Property<long>("LastServerSeq")
                         .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("LastWrittenAt")
+                        .HasColumnType("timestamptz");
 
                     b.Property<long>("UsedStorageInBytes")
                         .HasColumnType("bigint");
@@ -84,7 +85,6 @@ namespace Amber.Infrastructure.Migrations
             modelBuilder.Entity("Amber.Domain.Users.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<string>("FirstName")

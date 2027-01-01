@@ -160,7 +160,7 @@ public class SyncCellRepository(AmberContext amberContext)
 
         // Absolute values are safe because the row is locked. Tracking the row, rather than a
         // separate ExecuteUpdate, sends its UPDATE in the same batch as the cell writes.
-        state.ApplyPush(serverSeq, storageDelta);
+        state.ApplyPush(serverSeq, storageDelta, writtenAt);
         AmberContext.UserSyncStates.Update(state);
         trackedEntities.Add(state);
 
@@ -203,7 +203,7 @@ public class SyncCellRepository(AmberContext amberContext)
                 VALUES ({userId.Value}, 0, 0)
                 ON CONFLICT ("UserId") DO UPDATE
                 SET "LastServerSeq" = user_sync_states."LastServerSeq"
-                RETURNING "UserId", "LastServerSeq", "UsedStorageInBytes"
+                RETURNING "UserId", "LastServerSeq", "UsedStorageInBytes", "LastWrittenAt"
                 """
             )
             .AsNoTracking()

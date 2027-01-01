@@ -30,11 +30,19 @@ public class UserSyncState
     public long UsedStorageInBytes { get; private set; }
 
     /// <summary>
-    /// Records a push that handed out sequence numbers up to <paramref name="lastServerSeq"/> and
-    /// changed the user's stored size by <paramref name="storageDelta"/> bytes.
+    /// When a push last wrote a cell, null before the first; the latest
+    /// <see cref="SyncCell.WrittenAt"/>. Inactive users are found, and deleted, by it.
     /// </summary>
-    public void ApplyPush(long lastServerSeq, long storageDelta)
+    public DateTime? LastWrittenAt { get; private set; }
+
+    /// <summary>
+    /// Records a push at <paramref name="writtenAt"/> that handed out sequence numbers up to
+    /// <paramref name="lastServerSeq"/> and changed the user's stored size by
+    /// <paramref name="storageDelta"/> bytes.
+    /// </summary>
+    public void ApplyPush(long lastServerSeq, long storageDelta, DateTime writtenAt)
     {
+        LastWrittenAt = writtenAt;
         LastServerSeq = lastServerSeq;
         UsedStorageInBytes += storageDelta;
     }

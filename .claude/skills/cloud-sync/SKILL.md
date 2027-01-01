@@ -26,8 +26,8 @@ out in order; it never interprets their values. Conflicts resolve last-write-win
   `Hlc.IsAfter`, which goes part by part, never by string comparison or in SQL.
 - `ServerSeq` is per user, strictly increasing and the pull cursor; `(UserId, ServerSeq)` is
   unique. It advances only when a cell is actually written.
-- `UserSyncState` (one row per user) holds `LastServerSeq` and `UsedStorageInBytes`. Both must
-  change in the same transaction as the cells they describe.
+- `UserSyncState` (one row per user) holds `LastServerSeq`, `UsedStorageInBytes` and
+  `LastWrittenAt`. All must change in the same transaction as the cells they describe.
 
 ## Push (`SyncCellRepository.TryUpsertCellsAsync`)
 
@@ -70,8 +70,9 @@ one extra empty request; `NextServerSeq` is the last cell's seq.
 - **Memory:** a push can be up to `Constants.Sync.MaxPushRequestBytes` (64 MiB, above the app's
   30 MiB batch cap). `PushAsync` parses straight from the buffered body and keeps neither it nor
   the parsed batch alive across the command's `await`; keep it that way.
-- **`WrittenAt`** is what `InactiveUserCleanupJob` reads to find inactive users, so every write
-  must set it.
+- **`UserSyncState.LastWrittenAt`** is what `InactiveUserCleanupJob` reads to find the users it
+  deletes, so every write must set it (`ApplyPush`), to the cells' `WrittenAt`. Null means never
+  synced, and the registration date counts instead.
 - `SyncStorageMetricsJob` publishes the total stored bytes as `amber.sync.storage.used` (meter
   `Amber.Sync`); `ops/alerts.md` builds alerts on it.
 

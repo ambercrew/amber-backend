@@ -92,8 +92,7 @@ public class SyncCell
 
     /// <summary>
     /// UTC timestamp of the last time this cell was written (inserted or updated by a
-    /// winning LWW write). Used to determine per-user sync activity, e.g. for inactive
-    /// user cleanup.
+    /// winning LWW write). The user's latest is kept in <see cref="UserSyncState.LastWrittenAt"/>.
     /// </summary>
     public DateTime WrittenAt { get; set; }
 

@@ -15,6 +15,7 @@ public class UserSyncStateTypeConfiguration : IEntityTypeConfiguration<UserSyncS
 
         builder.Property(s => s.LastServerSeq).IsRequired();
         builder.Property(s => s.UsedStorageInBytes).IsRequired();
+        builder.Property(s => s.LastWrittenAt).HasColumnType("timestamptz");
 
         builder
             .HasOne<User>()
